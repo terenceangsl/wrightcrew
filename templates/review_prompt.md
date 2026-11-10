@@ -5,8 +5,8 @@ You did not build this. Edit nothing except the report file.
 1. `git log --stat {commit}` and `git diff {commit}` on the product paths (the range covers the code commit and its record commits). Read the card it names.
 2. Check:
    - (a) flag-OFF behaviour is unchanged;
-   - (b) save and load compatibility;
-   - (c) correctness: units at the live tick, off-by-one, undefined reads;
+   - (b) compatibility with stored data and public interfaces (saved files, configs, APIs);
+   - (c) correctness: units and timing at the real call site, off-by-one, undefined reads;
    - (d) interactions with recent landings in the same functions;
    - (e) card fidelity: it did what the card says, and nothing extra;
    - (f) test honesty: the new asserts actually exercise the change.

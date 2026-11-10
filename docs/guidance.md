@@ -1,6 +1,6 @@
 # Guidance trains the local model
 
-Measured on the Auto Crawler project, 2026-10-19..21 (findings file `WRIGHTCREW_FINDINGS_20261021.md`; scorecard in `LOCAL_SCORECARD.md`).
+Measured on the Auto Crawler project, 2026-10-19..21. The figures come from the author's private logs and scorecard, which are not shipped (see `docs/lessons.md`).
 A local model needed no fine-tuning to get better. What changed it was four written things, kept outside the model.
 
 | Part | What it is | Why it works |
@@ -10,7 +10,7 @@ A local model needed no fine-tuning to get better. What changed it was four writ
 | **Gates** | Automatic checks the lane runs on itself (the suite's summary line, palette/size rules, probes). | Cheap, tireless, and the lane sees the result before it stops. |
 | **Scorecard** | One row per lane: kind, gates on the first try, checker findings, fix rounds, verdict. | The trend is the readiness measure; it tells you how much to trust the lane. |
 
-## Results (sources: `LOCAL_SCORECARD.md` and the findings file; both are in the Auto Crawler repo, `scratch/_mentor_20261019/`, and not shipped here)
+## Results (from the author's private logs; see the note above)
 - Code cards: checker findings fell from 4 Important + 3 minor, then 3 small (card 3) to 1 minor (card 5, the first clean code pass).
 - Art: hand-drawn screens mostly failed (dot grid, black trees, flat colour). Once a recipe existed, 5 of 5 zone screens passed all gates on the first try (findings file item 1). Separately, the local lanes then repeated one strong-model example for 7 zones, and one batch made 20 creature sprites in 31 min (item 2).
 - These are one project and one model family. Treat them as an existence proof, not a rate.

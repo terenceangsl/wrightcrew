@@ -8,6 +8,8 @@
  hold  (paused by the mentor)        parked (set aside for the user)
 ```
 
+`checked` in the diagram is a bookmark, not a gate: the driver never reads it, and `set-state X checked` needs no proof. The proof of a check is the check report (`templates/check_report.md`). The driver's only gate is on `queued`: a builder item needs a named maker and a different named checker (L-12).
+
 All state lives in **one file**, `.wrightcrew/run/queue.json`, and it is changed only through `wrightcrew/driver.py`
 (`add`, `set-state`, `status`). Nobody renames files to signal state. (L-16: renaming a running item would have crashed the driver.)
 

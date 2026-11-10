@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased (v0.5 work on branch `v0.5`; not yet checked or tagged)
-From the independent Fable review of v0.4.0 (2026-11-10). Items 1 to 7 so far; the docs sweep and the release check are still to come.
+From the independent Fable review of v0.4.0 (2026-11-10). Items 1 to 8; the release check is still to come.
 - **Driver (I1-I3):** a CARD-CONFLICT after committed product changes is `failed`, not `stopped`; a user stop (rc -2) no longer counts toward the builder fail streak (the backstop timeout is rc -3 and still counts); a read-only violation by a review/docs lane now pauses the builders and annotates the parent card.
 - **Runner (B1, I6):** `tools/run_lane.example.py` resolves the agent with `shutil.which`, so `pi.cmd` starts on Windows; a launch failure is written to the lane log and shown as "runner could not start the agent" (rc 127). On POSIX a stop ends the agent too (SIGTERM, then SIGKILL; unverified on Linux/macOS). New `tests/test_run_lane.py`.
 - **Quick start (I5):** the example deadline is 2099-12-31; `examples/demo.py` runs a no-model demo, queued to reviewed.
@@ -9,10 +9,11 @@ From the independent Fable review of v0.4.0 (2026-11-10). Items 1 to 7 so far; t
 - **Idle visibility (I7, I9):** `status` shows idle minutes and names dirty guarded files and the fix; the driver never cleans a tree (L-30 decided).
 - **Lessons:** L-54 automate, don't remind; L-55 quote every path; L-56 dispatcher blocking wait; L-47 and L-51 extended; memory loop in `docs/guidance.md`; usage rule in `docs/budget.md`.
 - **Tools and CI (I10):** `tools/release_check.py` (README version, test counts and lesson range against the CHANGELOG, the tests and the tag); `.github/workflows/test.yml`.
-- **Tests:** smoke 25 -> 37 cases; `tests/test_run_lane.py` (6 cases).
+- **Docs sweep (I8 and the minors):** README claims scoped (builder cards, lessons); `pi` explained and linked; README Checked line covers v0.4.0; L-21 matches the runner; `checked` explained in `docs/pipeline.md`; the launch text quotes the prompt path; the refill template has no placeholder; game words removed from the templates; private sources named once as private.
+- **Tests:** smoke 25 -> 40 cases; `tests/test_run_lane.py` (6 cases).
 
 ## v0.4.0 (2026-11-08; drafted 2026-10-21, checked by fresh Opus checkers on 2026-11-01, 2026-11-07 and 2026-11-08)
-Folds in the ten findings from the Auto Crawler work of 2026-10-19..21 (source: `WRIGHTCREW_FINDINGS_20261021.md`).
+Folds in the ten findings from the Auto Crawler work of 2026-10-19..21 (the author's private findings file; not shipped).
 - **Lessons:** L-35..L-44 in `docs/lessons.md`, one per finding; L-45..L-53 added 2026-11-07 from the Auto Crawler local-model work (about 60 lanes in 36 h; figures re-measured against its lane logs, suite logs and code, L-52 and L-47 limited to what the logs show).
 - **Versioning:** section 9 of `AGENTS.md` (six rules: one version = one checked, tagged entry; no stacked drafts).
 - **New doc:** `docs/guidance.md`: lessons-as-memory, recipe from a strong model, gates, the self-look step for vision models, the scorecard.

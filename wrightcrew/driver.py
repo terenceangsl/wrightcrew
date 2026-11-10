@@ -283,7 +283,7 @@ def run_lane(cfg, it, track=True):
         lane_log = P(cfg, f"lane_{name}.log"); launch = P(cfg, f"lane_{name}_launch.txt")
         prompt_path = os.path.join(cfg["repo_root"], it["prompt"])
         if not os.path.exists(prompt_path): return -1, f"prompt missing: {it['prompt']}"
-        text = (f"TASK ({it['role']} role, card {it['id']}): follow {prompt_path} exactly; that card only, then STOP. "
+        text = (f"TASK ({it['role']} role, card {it['id']}): follow \"{prompt_path}\" exactly; that card only, then STOP. "
                 f"Every commit subject starts with [{it['id']}].\n" + SHELL_SAFETY)
         if it["role"] != "builder":
             text += READ_ONLY_NOTE.format(paths=", ".join(cfg.get("guarded_paths", [])) or "(none)")

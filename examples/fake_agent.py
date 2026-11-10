@@ -5,7 +5,7 @@ import re, subprocess, sys
 
 task = sys.stdin.read()
 cid = re.search(r"Every commit subject starts with \[([^\]]+)\]", task).group(1)
-prompt_path = re.search(r"follow (.+?) exactly;", task).group(1)
+prompt_path = re.search(r"follow \"(.+?)\" exactly;", task).group(1)
 print(f"fake agent: card {cid}, prompt {prompt_path}", flush=True)
 if cid.endswith("-REV"):
     prompt = open(prompt_path, encoding="utf-8").read()

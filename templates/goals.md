@@ -1,6 +1,6 @@
 # Goals (the refill lane picks cards in THIS order; keep it current, L-20)
 
-**Target:** <one line, e.g. "v1 = a game you can finish and share">
+**Target:** <one line, e.g. "v1 = something you can finish and share">
 
 | # | Goal item | Status | Cards / notes |
 |---|---|---|---|

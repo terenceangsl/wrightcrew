@@ -4,7 +4,7 @@ TASK (planner role, docs only, refill): the queue is empty. Write the next build
    - `python wrightcrew/driver.py status`;
    - the last 40 lines of `.wrightcrew/run/driver.log`;
    - `git log --oneline -30`;
-   - the goal list `<<docs/goals.md>>`.
+   - the goal list `docs/goals.md` (start it from `templates/goals.md`).
    Never read the handoff log whole.
 2. For each `stopped` or `failed` item: read its lane log tail and stop entry. If a card flaw caused it, write a corrected card
    (`<ID>_r2`). **Park rule:** if a family has 2 stops, do not re-issue it; `set-state <ID> parked` with the reason.

@@ -12,14 +12,14 @@ One deliverable in one file family, about 150 changed lines, at most 3 probes. S
 ## Write set (the ONLY files the builder may change)
 - `<path>`: <what changes>
 - `<probe path>`: <new or changed asserts>
-- generated: `<dist/ ...>` (rebuilt by the suite, never hand-edited)
+- generated: `<built or generated files>` (rebuilt by the suite, never hand-edited)
 
 ## Decisions
 - Taken: <decision> (by <who>, <provisional?>)
 - Needs user: <item>, or "none"
 
 ## Behaviour contract
-- Flag: `<SETTINGS.x>`, default **OFF** (or: why not)
+- Flag: `<flag or setting name>`, default **OFF** (or: why not)
 - Flag OFF: behaviour is byte-identical to before (how this is proven: <digest / parity probe>)
 - Flag ON: <what changes>
 

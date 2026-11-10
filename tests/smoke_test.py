@@ -22,7 +22,7 @@ def commit(msg, path="src/a.txt"):
 if cid.startswith("REFILL-"):
     pass   # a refill lane that writes nothing
 elif cid.endswith("-REV"):
-    t = open(re.search(r"follow (.+?) exactly;", t).group(1), encoding="utf-8").read()   # the review prompt file
+    t = open(re.search(r"follow \"(.+?)\" exactly;", t).group(1), encoding="utf-8").read()   # the review prompt file
     rp = re.search(r"(\.wrightcrew[\\/]run[\\/]reviews[\\/][^\s`]+-REV\.md)", t).group(1)
     os.makedirs(os.path.dirname(rp), exist_ok=True)
     if mode == "review_writes_code": commit(f"[{cid}] oops")
@@ -514,6 +514,7 @@ def t_launch_text_quotes_paths():   # L-55: the launch text every lane gets carr
         run_until_idle(d)
         lt = open(os.path.join(d, ".wrightcrew", "run", "lane_QP_a1_launch.txt"), encoding="utf-8").read()
         assert "QUOTE EVERY PATH" in lt and "os.startfile" in lt, f"launch text lacks the rule: {lt[-300:]!r}"
+        assert re.search(r'follow "[^"]+" exactly;', lt), f"the prompt path in the launch text is not quoted: {lt[:200]!r}"   # minor: paths with spaces
     return with_repo("land", s)
 
 def t_lessons_ids_and_scrub():   # item 6: ids stay consecutive and unique (never renumbered); new text carries no private detail
@@ -562,6 +563,26 @@ def t_release_check():   # I10: the release check passes on consistent files and
         mutate(f"v{v} (lessons", "v9.9.9 (lessons", "FAIL version")
     finally: rmtree(d)
 
+def t_docs_sweep():   # item 8: each minor from the review is closed (a reader-visible claim or placeholder, checked in the text)
+    kit = os.path.join(HERE, "..")
+    rd = lambda rel: open(os.path.join(kit, *rel.split("/")), encoding="utf-8").read()
+    readme = rd("README.md")
+    assert "Nothing a maker writes runs" not in readme, "README still claims nothing a maker writes runs unchecked"
+    assert "Every rule names the failure" not in readme, "README still claims every rule names a failure"
+    assert "pi.dev" in readme, "README does not explain or link pi"
+    assert "v0.4.0 was checked" in readme, "README Checked line stops before v0.4.0"
+    l21 = next(ln for ln in rd("docs/lessons.md").splitlines() if ln.startswith("| **L-21**"))
+    assert "taskkill" in l21, "L-21 does not match the runner (taskkill /T)"
+    assert "Job Object" not in l21.split("(the example runner")[0], "L-21 still gives the Job Object as the rule"
+    assert "bookmark" in rd("docs/pipeline.md"), "pipeline.md does not say what `checked` is"
+    assert "<<" not in rd("templates/refill_prompt.md"), "refill template still has a placeholder the config cannot fill"
+    for rel in ("templates/review_prompt.md", "templates/card.md", "templates/AGENTS.md", "templates/goals.md"):
+        text = rd(rel)
+        for w in ("game", "live tick", "save and load", "SETTINGS", "dist/"): assert w not in text, f"{rel} still has the game word {w!r}"
+    for rel in ("docs/guidance.md", "CHANGELOG.md"):
+        assert "WRIGHTCREW_FINDINGS_20261021.md`" not in rd(rel) and "LOCAL_SCORECARD.md`" not in rd(rel), f"{rel} still cites a private file as if it could be opened"
+    assert "private" in rd("docs/lessons.md").splitlines()[2], "lessons.md header does not say its sources are private"
+
 for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -> reviewed; draft held", t_land_and_review),
              ("C-1 unicode subject", t_unicode), ("C-2 missing runner -> failed", t_missing_runner),
              ("I-1 review covers the card range", t_review_range), ("I-2 CARD-CONFLICT text mid-subject", t_conflict_text),
@@ -596,7 +617,8 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("L-55 every lane's launch text carries the quote-every-path rule", t_launch_text_quotes_paths),
              ("lessons: ids consecutive, L-54..L-56 present, no private detail in new text", t_lessons_ids_and_scrub),
              ("I10 tests never name the bare interpreter 'python'", t_no_bare_python_in_tests),
-             ("I10 release_check passes on a consistent copy, fails on a changed README number", t_release_check)]:
+             ("I10 release_check passes on a consistent copy, fails on a changed README number", t_release_check),
+             ("I8 docs sweep: claims scoped, minors closed, launch path quoted", t_docs_sweep)]:
     case(n, f)
 for r, n in results: print(f"{r:<4} {n}")
 print(f"{sum(r == 'ok' for r, _ in results)} ok / {sum(r == 'FAIL' for r, _ in results)} FAIL")

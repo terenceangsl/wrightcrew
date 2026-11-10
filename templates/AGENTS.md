@@ -10,7 +10,7 @@
 
 ## 1. Roles
 See `docs/roles.md`. The short form:
-- **The builder is the only writer of product code** (`<<game/, src/, ...>>`). Exactly one builder at a time.
+- **The builder is the only writer of product code** (`<<src/, ...>>`). Exactly one builder at a time.
 - **A maker never checks its own work.** Every prompt, card, fix and landing is verified by a *different, fresh*
   session before it runs or is trusted. (L-12)
 - **An auditor is never the builder**, in the same session or on the same work.
