@@ -32,6 +32,7 @@ elif mode == "unicode":        commit(f"[{cid}] landed ❌→ ok")
 elif mode == "land_record":    commit(f"[{cid}] code"); commit(f"[{cid}] RECORD", "notes.txt")
 elif mode == "conflict_text":  commit(f"[{cid}] landed; earlier CARD-CONFLICT resolved")
 elif mode == "conflict":       open("notes.txt", "a").write("x"); subprocess.run(["git", "add", "notes.txt"]); subprocess.run(["git", "commit", "-qm", f"[{cid}] CARD-CONFLICT: bad card"])
+elif mode == "conflict_src":   commit(f"[{cid}] wip"); commit(f"[{cid}] CARD-CONFLICT: bad card", "notes.txt")
 elif mode == "hang":           time.sleep(600)
 open(log, "w").write("ok")
 '''
@@ -388,6 +389,39 @@ def t_set_state_maker():   # V-10
         assert r.returncode == 1, f"maker == checker accepted via set-state --maker (rc {r.returncode})"
     return with_repo("land", s)
 
+def t_conflict_with_product_changes():   # I1: a CARD-CONFLICT after committed src/ changes is a failure, not a clean stop
+    def s(d):
+        drv(d, "add", "KS", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        q = run_until_idle(d)
+        k = state(q, "KS")
+        assert k["state"] == "failed", f"KS is {k['state']} (committed src/ changes must not end 'stopped')"
+        assert "CARD-CONFLICT" in k["note"] and "guarded" in k["note"], k["note"]
+    return with_repo("conflict_src", s)
+
+def t_user_stop_not_a_failure():   # I2: two user stops must not pause the builders
+    def s(d):
+        rd = os.path.join(d, ".wrightcrew", "run")
+        for i in ("S1", "S2"):
+            drv(d, "add", i, "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+            p = subprocess.Popen([sys.executable, DRIVER, "run"], cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            time.sleep(8); open(os.path.join(rd, "STOP"), "w").write("x")
+            p.wait(60); os.remove(os.path.join(rd, "STOP"))
+        q = json.load(open(os.path.join(rd, "queue.json"), encoding="utf-8"))
+        assert state(q, "S1")["state"] == "failed" and state(q, "S2")["state"] == "failed", "lanes were not ended by STOP"
+        assert q["builder_fail_streak"] == 0, f"two user stops gave streak {q['builder_fail_streak']}"
+    return with_repo("hang", s)
+
+def t_readonly_violation_pauses_builders():   # I3: pipeline.md: after a read-only violation builders pause
+    def s(d):
+        drv(d, "add", "V", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus", "--order", "10")
+        drv(d, "add", "V2", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus", "--order", "20")
+        q = run_until_idle(d)
+        assert state(q, "V-REV")["state"] == "failed", f"V-REV is {state(q, 'V-REV')['state']}"
+        assert state(q, "V2")["state"] == "queued", f"V2 is {state(q, 'V2')['state']}: the next builder ran after a read-only violation"
+        assert "READ-ONLY" in state(q, "V")["note"], f"parent not annotated: {state(q, 'V')['note']!r}"
+        assert "V" in drv(d, "status").stdout.split("counts:")[1], "parent hidden from default status"
+    return with_repo("review_writes_code", s)
+
 for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -> reviewed; draft held", t_land_and_review),
              ("C-1 unicode subject", t_unicode), ("C-2 missing runner -> failed", t_missing_runner),
              ("I-1 review covers the card range", t_review_range), ("I-2 CARD-CONFLICT text mid-subject", t_conflict_text),
@@ -408,7 +442,10 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("D-1 queue.lock stale breaker keeps a live lock", t_queue_lock_stale_breaker),
              ("C3-01 queue.lock put-back failure keeps the live holder", t_queue_lock_link_error),
              ("V-10 set-state --maker; maker == checker refused", t_set_state_maker),
-             ("W2-03 a live real driver blocks run and recover; status RUNNING", t_live_driver_blocks)]:
+             ("W2-03 a live real driver blocks run and recover; status RUNNING", t_live_driver_blocks),
+             ("I1 CARD-CONFLICT after src/ commits -> failed", t_conflict_with_product_changes),
+             ("I2 two user stops leave the builder streak at 0", t_user_stop_not_a_failure),
+             ("I3 read-only violation pauses builders and flags the parent", t_readonly_violation_pauses_builders)]:
     case(n, f)
 for r, n in results: print(f"{r:<4} {n}")
 print(f"{sum(r == 'ok' for r, _ in results)} ok / {sum(r == 'FAIL' for r, _ in results)} FAIL")

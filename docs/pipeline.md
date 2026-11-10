@@ -33,10 +33,11 @@ All state lives in **one file**, `.wrightcrew/run/queue.json`, and it is changed
 
   | lane result | state |
   |---|---|
-  | a `[ID] CARD-CONFLICT...` commit | `stopped` |
+  | a `[ID] CARD-CONFLICT...` commit, guarded paths untouched | `stopped` |
+  | a `[ID] CARD-CONFLICT...` commit, but the lane changed guarded paths | `failed` (the card said stop with 0 files) |
   | exit 0, at least one `[ID]` commit, guarded paths clean | `landed` (all its commit hashes recorded) |
-  | no `[ID]` commit, non-zero exit, dirty guarded paths, a driver error, or ended by STOP / deadline / backstop | `failed`, with the reason in `note` |
-  | review/docs lane that changed guarded paths | `failed`: READ-ONLY VIOLATION, and builders pause |
+  | no `[ID]` commit, non-zero exit, dirty guarded paths, a driver error, or ended by STOP / deadline / backstop | `failed`, with the reason in `note`. A STOP or deadline end does not count toward the builder fail streak; a backstop timeout does |
+  | review/docs lane that changed guarded paths | `failed`: READ-ONLY VIOLATION; builders pause (streak set to 99) and the parent card is annotated `review findings: ...` |
   | review lane with no report file | `failed` |
 
 - An item never stays `running` after an error. A driver that crashed mid-lane is reconciled at the next start: a dead lane → `failed`;

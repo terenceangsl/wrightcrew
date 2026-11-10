@@ -277,7 +277,7 @@ def run_lane(cfg, it, track=True):
             if why or time.time() > backstop:
                 note = why or "backstop timeout"
                 log(cfg, f"ENDING lane {it['id']} ({note})"); kill_tree(proc.pid); proc.wait(30)
-                return -2, note
+                return (-2 if why else -3), note   # -2 = ended by the user (stop file / deadline), -3 = backstop timeout (I2)
             time.sleep(5)
         log(cfg, f"EXIT {it['id']} rc={proc.returncode}")
         return proc.returncode, ""
@@ -289,10 +289,13 @@ def run_lane(cfg, it, track=True):
 def decide(cfg, it, rc, note, start):
     commits = card_commits(cfg, it["id"], start)
     shas = [c[0] for c in commits]
-    if rc == -2: return "failed", shas, note
+    if rc in (-2, -3): return "failed", shas, note
     if it["role"] == "builder":
         conflict = any(s.lstrip()[len(it["id"]) + 2:].lstrip().upper().startswith("CARD-CONFLICT") for _, s in commits)
-        if conflict: return "stopped", shas, note or "CARD-CONFLICT"
+        if conflict:
+            t = touched_guarded(cfg, start)   # I1: pipeline.md promises "0 files changed"; committed product changes are a failure
+            if t or guarded_dirty(cfg): return "failed", shas, "CARD-CONFLICT but guarded paths changed (card says stop with 0 files): " + " ".join(t.split())[:200]
+            return "stopped", shas, note or "CARD-CONFLICT"
         if rc == 0 and commits and not guarded_dirty(cfg): return "landed", shas, note
         return "failed", shas, note or ("no [ID] commit" if not commits else "guarded paths dirty")
     # read-only roles (I-7)
@@ -422,8 +425,14 @@ def cmd_run(cfg):
             update_item(cfg, it["id"], state=state, commits=shas, note=(note or f"rc={rc}"), lane_pid=None)
             log(cfg, f"OUTCOME {it['id']} {state} {' '.join(s[:8] for s in shas)} {note}")
             try:
+                if state == "failed" and note.startswith("READ-ONLY VIOLATION"):   # I3: pipeline.md says builders pause
+                    mutate(cfg, lambda q: q.__setitem__("builder_fail_streak", 99))
+                    log(cfg, f"READ-ONLY VIOLATION by {it['id']}: builder lanes pause (`driver.py reset-streak` after review)")
+                    if it.get("parent"): update_item(cfg, it["parent"], note=f"review findings: READ-ONLY VIOLATION by {it['id']}; builders paused")
                 if it["role"] == "builder":
-                    def streak(q): q["builder_fail_streak"] = 0 if state in ("landed", "stopped") else q["builder_fail_streak"] + 1
+                    def streak(q):
+                        if rc == -2: return   # I2: a user stop is not a builder failure
+                        q["builder_fail_streak"] = 0 if state in ("landed", "stopped") else q["builder_fail_streak"] + 1
                     mutate(cfg, streak)
                     if state == "landed" and cfg.get("review_after_builder") and shas: queue_review(cfg, it, shas, start)
                 elif it["role"] == "review" and state == "landed" and it.get("parent"):
