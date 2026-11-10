@@ -10,7 +10,7 @@ URL="${URL:-http://127.0.0.1:8080/v1/models}"
 echo "== clock";       date +"%Y-%m-%d %H:%M"
 echo "== stop files";  for f in STOP USER_BACK; do [ -e "$RUN/$f" ] && echo "PRESENT $f" || echo "absent $f"; done
 echo "== model";       out=$(curl -sf -m 15 "$URL") && echo "${out:0:200}" || echo "MODEL DOWN"
-echo "== driver";      python wrightcrew/driver.py status
+echo "== driver";      python wrightcrew/driver.py status   # shows the idle minutes and any dirty guarded files
 echo "== git";         git status --short | head -20
 echo "last commit age min: $(( ( $(date +%s) - $(git log -1 --format=%ct) ) / 60 ))"
 git log --oneline -8

@@ -477,6 +477,36 @@ def t_agents_template():   # I4: the template carries no release history and eve
         assert not missing, f"cited paths missing after the quick-start copy: {missing}"
     finally: rmtree(d)
 
+def t_status_idle_minutes():   # I7: a driver idling with nothing runnable says so, with minutes, in status
+    def s(d):
+        rd = os.path.join(d, ".wrightcrew", "run")
+        p = subprocess.Popen([sys.executable, DRIVER, "run"], cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            end = time.time() + 40; ip = os.path.join(rd, "idle.json")
+            while time.time() < end and not os.path.exists(ip): time.sleep(0.3)
+            assert os.path.exists(ip), "driver recorded no idle state"
+            c = json.load(open(ip)); c["since"] = time.time() - 95 * 60; json.dump(c, open(ip, "w"))   # pretend: idle for 95 minutes
+            out = drv(d, "status").stdout
+            assert "idle: 95 min" in out, f"status shows no idle minutes: {out!r}"
+        finally:
+            open(os.path.join(rd, "STOP"), "w").write("x")
+            try: p.wait(40)
+            except subprocess.TimeoutExpired: p.kill(); p.wait()
+    return with_repo("land", s)
+
+def t_status_names_dirty_files():   # I9/L-30: the driver does not clean a dirty tree; status names the files and the fix
+    def s(d):
+        open(os.path.join(d, "src", "a.txt"), "a").write("half edit\n")
+        out = drv(d, "status").stdout
+        assert "DIRTY" in out and "src/a.txt" in out and "git checkout" in out, f"status does not name the dirty file and the fix: {out!r}"
+        assert open(os.path.join(d, "src", "a.txt")).read().endswith("half edit\n"),"something cleaned the tree"
+    return with_repo("land", s)
+
+def t_no_planned_v05_promise():   # I9: the L-30 promise was decided, not left hanging
+    kit = os.path.join(HERE, "..")
+    for rel in ("docs/lessons.md", "README.md", "docs/pipeline.md"):
+        assert "planned for " + "v0.5" not in open(os.path.join(kit, rel), encoding="utf-8").read(), f"{rel} still promises v0.5 automation"
+
 for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -> reviewed; draft held", t_land_and_review),
              ("C-1 unicode subject", t_unicode), ("C-2 missing runner -> failed", t_missing_runner),
              ("I-1 review covers the card range", t_review_range), ("I-2 CARD-CONFLICT text mid-subject", t_conflict_text),
@@ -504,7 +534,10 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("B1 example runner, agent cannot start -> note says so", t_example_runner_missing_agent),
              ("I5 example config deadline is in the future; run starts", t_example_config_deadline),
              ("demo: examples/demo.py reaches reviewed from a path with a space", t_demo),
-             ("I4 AGENTS template: no P-02/section 9; cited paths exist after the copy", t_agents_template)]:
+             ("I4 AGENTS template: no P-02/section 9; cited paths exist after the copy", t_agents_template),
+             ("I7 status shows idle minutes", t_status_idle_minutes),
+             ("I9 status names dirty guarded files and the fix; nothing cleans them", t_status_names_dirty_files),
+             ("I9 L-30 no longer promises v0.5 automation", t_no_planned_v05_promise)]:
     case(n, f)
 for r, n in results: print(f"{r:<4} {n}")
 print(f"{sum(r == 'ok' for r, _ in results)} ok / {sum(r == 'FAIL' for r, _ in results)} FAIL")

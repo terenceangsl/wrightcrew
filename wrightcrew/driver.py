@@ -248,6 +248,29 @@ def nap(cfg, seconds):
         time.sleep(min(10, max(0, end - time.time())))
 
 
+# ---------- idle visibility (I7, L-46/L-47: a quiet driver must say so) ----------
+def idle_path(cfg): return P(cfg, "idle.json")
+
+def note_idle(cfg, blocked, drafts):
+    """Called each time the driver finds nothing runnable. `since` is kept from the first idle moment; the rest is refreshed."""
+    since = time.time()
+    try:
+        with open(idle_path(cfg), encoding="utf-8") as f: since = float(json.load(f).get("since", since))
+    except (OSError, ValueError, TypeError, AttributeError): pass
+    with open(idle_path(cfg), "w", encoding="utf-8") as f: json.dump({"since": since, "blocked": blocked, "drafts": drafts}, f)
+    return int((time.time() - since) // 60)
+
+def clear_idle(cfg):
+    try: os.remove(idle_path(cfg))
+    except OSError: pass
+
+def read_idle(cfg):
+    try:
+        with open(idle_path(cfg), encoding="utf-8") as f: d = json.load(f)
+        d["minutes"] = int((time.time() - float(d["since"])) // 60); return d
+    except (OSError, ValueError, KeyError, TypeError): return None
+
+
 # ---------- lanes ----------
 def run_lane(cfg, it, track=True):
     """Returns (rc, note). Never raises: any error becomes rc=-1 with a note (C-2).
@@ -419,10 +442,11 @@ def cmd_run(cfg):
             if it is None:
                 if blocked: log(cfg, "BLOCKED: " + ", ".join(blocked) + "  (fix, or `driver.py reset-streak`)")
                 drafts = sum(1 for x in read_q(cfg)["items"] if x["state"] == "draft")
+                idle_min = note_idle(cfg, blocked, drafts)
                 if cfg.get("refill_prompt") and not refilled_this_idle and drafts < cfg.get("max_open_drafts", 6):
                     run_refill(cfg); refilled_this_idle = True; continue
-                log(cfg, f"nothing runnable (drafts {drafts}); waiting 30 min"); nap(cfg, 1800); continue
-            refilled_this_idle = False
+                log(cfg, f"nothing runnable (drafts {drafts}); idle {idle_min} min; waiting 30 min"); nap(cfg, 1800); continue
+            refilled_this_idle = False; clear_idle(cfg)
             start = head(cfg); it["_lane_t0"] = time.time() - 2
             rc, note = run_lane(cfg, it)
             try:
@@ -448,6 +472,7 @@ def cmd_run(cfg):
                 log(cfg, f"POST-LANE ERROR {it['id']}: {type(e).__name__}: {e}")
             nap(cfg, cfg.get("pause_between_lanes_s", 60))
     finally:
+        clear_idle(cfg)
         if read_pid_file(pidf) == str(os.getpid()):   # delete only our own lock (W-04)
             try: os.remove(pidf)
             except OSError: pass
@@ -479,6 +504,16 @@ def cmd_status(cfg):
     stale = os.path.exists(pidf) and not alive
     print(f"driver: {'RUNNING pid ' + pid + ' (' + manual_exit(cfg, pid) + ')' if alive else ('stale lock (driver.pid ' + repr(pid) + ') - run `driver.py recover`' if stale else 'not running')} - builder fail streak {q['builder_fail_streak']}"
           f" - stop: {stop_reason(cfg) or 'none'}")
+    idle = read_idle(cfg) if alive else None
+    if idle:
+        print(f"idle: {idle['minutes']} min with nothing runnable (drafts {idle.get('drafts', 0)})"
+              + (f"; blocked: {', '.join(idle['blocked'])}" if idle.get("blocked") else "")
+              + ("; no lane runs until a card is queued" if not idle.get("blocked") else ""))
+    dirty = guarded_dirty(cfg)
+    if dirty:
+        files = [ln.split(None, 1)[1] for ln in dirty.splitlines() if len(ln.split(None, 1)) == 2][:10]   # guarded_dirty() strips the first line's leading space
+        print("guarded paths DIRTY, builder lanes are blocked: " + ", ".join(files).encode("ascii", "replace").decode()
+              + "\n  fix (yours to do, the driver never cleans a tree, L-30): read `git diff`, then commit the work or `git checkout -- <paths>`")
     counts = {}
     for it in q["items"]: counts[it["state"]] = counts.get(it["state"], 0) + 1
     print("counts: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
