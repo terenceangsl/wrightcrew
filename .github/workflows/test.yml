@@ -1,0 +1,45 @@
+# Runs the Wrightcrew tests on Windows and Linux. No model, no network, no secrets.
+name: tests
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ["3.9", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: git identity (the smoke tests make throwaway repos)
+        run: |
+          git config --global user.name "ci"
+          git config --global user.email "ci@example.invalid"
+      - name: lane summary tests
+        run: python tests/test_lane_summary.py
+      - name: runner tests
+        run: python tests/test_run_lane.py
+      - name: smoke tests
+        run: python tests/smoke_test.py
+  release-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: git identity
+        run: |
+          git config --global user.name "ci"
+          git config --global user.email "ci@example.invalid"
+      - name: release check (runs the three test files, then compares the README, CHANGELOG, lessons and tag)
+        run: python tools/release_check.py

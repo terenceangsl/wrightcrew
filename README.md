@@ -11,7 +11,7 @@ A *wright* is a maker: a shipwright, a playwright, a wheelwright. Wrightcrew is 
 **The story.** Most multi-agent kits assume the agents are good. Ours were not. A small local model built a game unattended for a week, and it got things wrong in every way a weak model can. Cards were unsatisfiable. Restores went stale. Lanes hung. Approval prompts stalled overnight. Instead of a smarter agent, we built a stricter crew around it. By the end of the week the local model ran **19–69 lane starts a day** (250 over the week; about 30% were refill/docs lanes), and the paid models spent their tokens only on planning and checking. Most mistakes were stopped by a checker before a lane ran. Some slipped through and were found by post-landing review or audit (L-19).
 
 **What makes it different:**
-1. **Made from incidents, not theory.** Every rule names the failure that caused it (`docs/lessons.md`, L-01..L-53).
+1. **Made from incidents, not theory.** Every rule names the failure that caused it (`docs/lessons.md`, L-01..L-56).
 2. **The maker never checks itself.** Queueing a builder card needs both a named maker and a named checker, and the checker must not be the maker (case-insensitive). The names are still a text field, so OS isolation is the real guard (`docs/permissions.md`).
 3. **Cheap hands, expensive eyes.** A free local model does the grinding; Claude spends its tokens where a mistake is costliest, on plans and checks.
 4. **Failing safely counts as success.** A weak model that can't meet a card stops cleanly (CARD-CONFLICT) with nothing changed, instead of bending the work.
@@ -90,7 +90,7 @@ Requires Python 3.9+ and git. Run every command from **your project's root**.
    ```
 7. Watch it with `driver.py status`. End it with `driver.py stop`, which also ends the running lane (unless `stop_kills_running_lane` is false in the config, in which case the current lane finishes first). After a crash:
    `driver.py recover`. After a builder failure streak: `driver.py reset-streak`.
-8. Before trusting a change to the driver, run `python tests/smoke_test.py` (no model needed).
+8. Before trusting a change to the driver, run `python tests/smoke_test.py` and `python tests/test_run_lane.py` (no model needed). Before a release, run `python tools/release_check.py`.
 
 ## Read next
 
@@ -104,12 +104,12 @@ Requires Python 3.9+ and git. Run every command from **your project's root**.
 
 ## Status
 
-v0.4.0 (lessons L-01..L-53; CHANGELOG), 2026-11-08: the v0.3.3 code plus the v0.4 docs and tools. Tagged releases are v0.3.1 and v0.4.0; v0.3.2 and v0.3.3 are untagged (AGENTS.md section 9). The driver generalises the one that ran the Auto Crawler away-week.
+v0.4.0 (lessons L-01..L-56; CHANGELOG), 2026-11-08: the v0.3.3 code plus the v0.4 docs and tools. The branch `v0.5` carries Unreleased changes on top (see the CHANGELOG): driver outcome fixes, a runner that starts on Windows, a no-model demo, `templates/AGENTS.md`, idle visibility, lessons L-54..L-56, `tools/release_check.py` and CI. Tagged releases are v0.3.1 and v0.4.0; v0.3.2 and v0.3.3 are untagged (AGENTS.md section 9). The driver generalises the one that ran the Auto Crawler away-week.
 - **Changed since v0.3.2.** D-1: the `queue.lock` stale breaker claims the stale file by atomic rename, re-reads it, and puts a live lock back instead of deleting it (L-26); D-2: L-30 now describes what the driver does; D-3: the README stop note names `stop_kills_running_lane`. Smoke tests: 25 cases.
 - **Changed in v0.3.2.** V-05: a live pid in `driver.pid` counts as a driver only if its command line contains `driver.py` (a reused pid is stale); V-06: `recover` reads `driver.pid` once and deletes it only if the value is unchanged; V-10: `set-state --maker`; W2-02: the driver.py check ignores case (Windows); W2-05: the delete-by-hand hint appears only when the command line cannot be read; the "Runs on" section now describes any OpenAI-style local server. Smoke tests: 23 cases.
 - **Changed since v0.3.** Checker equal to maker is refused; the driver lock is written atomically and deleted only by its owner (an empty or dead `driver.pid` is LOCKED until `recover`); a WARNING is logged for each missing `guarded_paths` entry; `status` prints ASCII and flags a stale lock; a queued builder card needs a named maker; the health script reports MODEL DOWN correctly; the README claims are now measured and the quick start covers the runner, isolation and gitignore; lessons L-23..L-34 and `docs/budget.md` are new; MIT license.
 - **Checked.** A fresh Opus checker reviewed v0.1 (2 critical, 10 important) and v0.2 (1 new critical, 1 important); all are fixed in v0.3. The v0.3 rename and README were re-checked by a fresh checker (14 findings W-01..W-14, fixed in v0.3.1). Re-checked 2026-10-19 by a fresh checker in two rounds: final verdict RELEASE (round 1 findings V-01..V-09 and round 2 findings V-10..V-11; V-05, V-06 and V-10 fixed in v0.3.2). v0.3.2 was then checked by a fresh Opus checker in two rounds: final verdict RELEASE.
-- **Tested.** `tests/smoke_test.py` covers the checker's reproductions plus the core paths: 25 cases (plus 5 in `tests/test_lane_summary.py`).
+- **Tested.** `tests/smoke_test.py`: 39 cases; `tests/test_run_lane.py`: 6 cases; `tests/test_lane_summary.py`: 5 cases. (The smoke cases are the checker's reproductions plus the core paths. Two of the six runner cases are for one OS each, so each OS skips one. `python tools/release_check.py` re-measures these numbers, the version and the lesson range against the CHANGELOG; GitHub Actions (`.github/workflows/test.yml`) runs the tests on Windows and Linux, Python 3.9 and 3.13, once the branch is pushed; it has not run yet, so the 3.9 and Linux claims are unmeasured.)
 - **Not yet run for real.** It has not driven a real model lane in this generic form, so point it at a throwaway repo first.
 - **Limits:**
   - The `--checker` guard is free text: it refuses a queued builder card with no maker, no checker, or checker == maker, but any lane with a shell could still self-queue under another name. Lanes are isolated by OS means instead (`docs/permissions.md`).

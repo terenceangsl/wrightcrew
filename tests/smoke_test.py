@@ -4,7 +4,7 @@
 
 Each case replays a defect a checker reproduced (C-1, C-2, I-1, I-2, I-5, I-7) or a core path.
 """
-import json, os, shutil, stat, subprocess, sys, tempfile, time
+import json, os, re, shutil, stat, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DRIVER = os.path.join(HERE, "..", "wrightcrew", "driver.py")
@@ -46,7 +46,8 @@ def rmtree(d):
 def sh(cmd, cwd, **kw):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", **kw)
 
-def make_repo(runner="python", refill=False):
+def make_repo(runner=None, refill=False):
+    runner = runner or sys.executable   # I10: where only `python3` exists, a bare "python" fails
     d = None
     d = tempfile.mkdtemp(prefix="wrightcrew_smoke_")
     os.makedirs(os.path.join(d, "src")); os.makedirs(os.path.join(d, "templates")); os.makedirs(os.path.join(d, "prompts"))
@@ -531,6 +532,36 @@ def t_lessons_ids_and_scrub():   # item 6: ids stay consecutive and unique (neve
         for bad in ("SGD", "Haiku", "Sonnet", "Opus", "Claude", "G:\\", "scratch/", "97 %", "97%", "pi.dev", "Hermes", "memory/"):
             assert bad not in blob, f"{label} still contains {bad!r}"
 
+def t_no_bare_python_in_tests():   # I10: the tests must run where only python3 exists (lint, not a behaviour test)
+    for rel in ("smoke_test.py", "test_run_lane.py"):
+        src = open(os.path.join(HERE, rel), encoding="utf-8").read()
+        bad = [i + 1 for i, ln in enumerate(src.splitlines()) if re.search(r"""["']python["']""", ln) and "def t_no_bare_python" not in ln and "re.search" not in ln and "bare" not in ln]
+        assert not bad, f"{rel} names the bare interpreter 'python' on lines {bad}; use sys.executable"
+
+def t_release_check():   # I10: the release check passes on consistent files and fails when one README number changes
+    kit = os.path.abspath(os.path.join(HERE, ".."))
+    d = tempfile.mkdtemp(prefix="wrightcrew relcheck ")
+    try:
+        os.makedirs(os.path.join(d, "docs"))
+        shutil.copy(os.path.join(kit, "README.md"), d); shutil.copy(os.path.join(kit, "CHANGELOG.md"), d)
+        shutil.copy(os.path.join(kit, "docs", "lessons.md"), os.path.join(d, "docs"))
+        readme = open(os.path.join(d, "README.md"), encoding="utf-8").read()
+        m = re.search(r"`tests/smoke_test.py`: (\d+) cases; `tests/test_run_lane.py`: (\d+) cases; `tests/test_lane_summary.py`: (\d+) cases", readme)
+        assert m, "README **Tested.** line is not in the documented format"
+        counts = f"smoke={m.group(1)},run_lane={m.group(2)},lane_summary={m.group(3)}"
+        tool = os.path.join(kit, "tools", "release_check.py")
+        def run(): return sh([sys.executable, tool, "--root", d, "--counts", counts], d)
+        r = run(); assert r.returncode == 0 and "RELEASE CHECK: PASS" in r.stdout, f"consistent copy failed: {r.stdout!r}"
+        def mutate(old, new, expect):
+            open(os.path.join(d, "README.md"), "w", encoding="utf-8").write(readme.replace(old, new, 1))
+            r = run(); assert r.returncode == 1 and expect in r.stdout, f"mutation {old!r}->{new!r} not caught ({expect}): {r.stdout!r}"
+        mutate(f"`tests/smoke_test.py`: {m.group(1)} cases", f"`tests/smoke_test.py`: {int(m.group(1)) + 1} cases", "FAIL tests smoke")
+        last = re.search(r"L-01\.\.L-(\d+)", readme).group(1)
+        mutate(f"L-01..L-{last}", f"L-01..L-{int(last) - 1}", "FAIL lessons")
+        v = re.search(r"v(\d+\.\d+\.\d+) \(lessons", readme).group(1)
+        mutate(f"v{v} (lessons", "v9.9.9 (lessons", "FAIL version")
+    finally: rmtree(d)
+
 for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -> reviewed; draft held", t_land_and_review),
              ("C-1 unicode subject", t_unicode), ("C-2 missing runner -> failed", t_missing_runner),
              ("I-1 review covers the card range", t_review_range), ("I-2 CARD-CONFLICT text mid-subject", t_conflict_text),
@@ -563,7 +594,9 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("I9 status names dirty guarded files and the fix; nothing cleans them", t_status_names_dirty_files),
              ("I9 L-30 no longer promises v0.5 automation", t_no_planned_v05_promise),
              ("L-55 every lane's launch text carries the quote-every-path rule", t_launch_text_quotes_paths),
-             ("lessons: ids consecutive, L-54..L-56 present, no private detail in new text", t_lessons_ids_and_scrub)]:
+             ("lessons: ids consecutive, L-54..L-56 present, no private detail in new text", t_lessons_ids_and_scrub),
+             ("I10 tests never name the bare interpreter 'python'", t_no_bare_python_in_tests),
+             ("I10 release_check passes on a consistent copy, fails on a changed README number", t_release_check)]:
     case(n, f)
 for r, n in results: print(f"{r:<4} {n}")
 print(f"{sum(r == 'ok' for r, _ in results)} ok / {sum(r == 'FAIL' for r, _ in results)} FAIL")
