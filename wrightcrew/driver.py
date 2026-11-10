@@ -21,6 +21,7 @@ SHELL_SAFETY = (
     "SHELL SAFETY (mandatory): in Git Bash NEVER put PowerShell code containing $ inside double quotes; use single "
     "quotes or a .ps1 file run with `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File x.ps1`. "
     "ALWAYS pass -NonInteractive to powershell. Wrap any command that could hang in `timeout 600 <cmd>`. "
+    "QUOTE EVERY PATH (they may contain a space) and pass arguments as a list; never open a file with start, explorer or os.startfile. "
     "Close every process you start, by PID.\n")
 READ_ONLY_NOTE = "READ-ONLY ROLE: do not edit or commit anything under the guarded paths: {paths}.\n"
 

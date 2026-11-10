@@ -20,6 +20,7 @@ TASK (builder role, <LOCAL lane | Claude>, <attended | unattended until <date>>)
 - `mkdir -p backups/<id>_<date>/` and copy every write-set file there; record the md5s.
 
 ## 4. Edits
+After each step, write `<work>/<id>/progress.md` (step done, files touched). A resumed card starts from it, so a budget stop costs one step, not the card.
 For each edit: file, anchor (exact), replacement (exact), and how the lander verifies it (count after == 1).
 Prefer an anchor-guarded script that refuses non-unique anchors and preserves line endings.
 
@@ -37,6 +38,7 @@ Prefer an anchor-guarded script that refuses non-unique anchors and preserves li
 - Commit exactly the write set, plus generated files the suite rebuilt, plus the green stamp. Never `git add -A`.
 
 ## 7. Stops
+- **Unattended: never ask.** If you would ask a question, write `blocked` and the reason in your report and stop. Your own summary is a claim; the checker verifies it (L-47).
 - CARD-CONFLICT: restore from the backup, run `git checkout --` on generated files, prove the guarded status = 0 lines,
   then commit only a report entry: `[<ID>] CARD-CONFLICT: <reason>`.
 - Max 3 fix cycles. The same FAIL twice = HARD STOP and restore.
@@ -44,3 +46,4 @@ Prefer an anchor-guarded script that refuses non-unique anchors and preserves li
 ## 8. Shell safety
 In Git Bash, never put `$` code inside a double-quoted PowerShell string. Always pass `-NonInteractive`.
 Use `timeout 600` on anything that can hang. Close every process you start.
+Quote every path (the project folder may contain a space) and pass arguments as a list. Never open a file with `start`, `explorer` or `os.startfile` (L-55).

@@ -15,7 +15,7 @@ The final say. Taste calls (art, story, feel, balance), one-line vetoes, and sta
 ## Planner (Sonnet/Opus, or a local "docs" lane)
 - Writes specs, cards and builder prompts (`templates/card.md`, `templates/builder_prompt.md`).
 - Re-measures every anchor before handing over, and self-verifies (re-opens every cited file:line).
-- Slices work small: one card is one coherent change, landable in about 1 hour by a weak model.
+- Slices work small: one card is one coherent change, landable in about 1 hour by a weak model. Starting numbers (the author's, a proposal): one file family, about 150 changed lines, at most 3 probes; split bigger work by layer (`templates/card.md`).
 - Never writes product code, never queues its own unchecked builder prompt as "queued" (it goes in as `draft`).
 
 ## Builder (a local LLM lane, or Claude)

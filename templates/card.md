@@ -6,6 +6,9 @@
 ## What and why
 <2-5 lines: the change and the reason. Link the finding, spec or ruling.>
 
+## Size (the author's starting numbers, a proposal: tune from lane reports)
+One deliverable in one file family, about 150 changed lines, at most 3 probes. Split a bigger card by layer: data rows, then code that reads them, then the acceptance probe, then wiring.
+
 ## Write set (the ONLY files the builder may change)
 - `<path>`: <what changes>
 - `<probe path>`: <new or changed asserts>
@@ -27,7 +30,7 @@
 1. <instrument / command> shows <measured pair, e.g. AFTER == BEFORE + 1>
 2. New probe assert <name>: RED on the old code, GREEN on the new (3 standalone runs)
 3. Mutations M1..Mn: each turns <assert> RED for <reason>
-4. Suite gate: the suite's own line `N failing; allowlist = M`, N == M, with the same failing set as the baseline
+4. Suite gate: the suite's own line `N failing; allowlist = M`, N == M, with the same failing NAMES as the baseline (L-51). Optional accepted-red ledger (proposed 2026-11-10, not yet measured): one line per red (test, failing part, reason, owner card, expiry at most 7 days); print green / accepted / new; gate = 0 new reds
 5. Lint and hygiene: <command> = <value>
 
 ## Risks and order

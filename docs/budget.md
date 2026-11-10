@@ -12,10 +12,17 @@ Facts from the Auto Crawler week (see L-31, L-33, L-34 in `docs/lessons.md`).
 - Waves stop at 60-80% of the short window.
 - Scheduled checks only review above 60%.
 - A hard tripwire on paid spend.
+- Dispatchers wait in one blocking command, not one wake per poll (L-56).
 
 ## Watch both windows (L-43)
 Extra paid usage also grew when the weekly figure reached 98-100 % (findings file item 9). Read the short window and the weekly figure before every wave.
 When either is high: draft, don't launch. Whenever the local model is idle, give it the work (it costs no paid usage, L-34).
+
+## The usage rule (the author's, reconciled 2026-11-10)
+- The weekly allowance expires at its reset, so spend it fully; never hoard. Unused allowance is the waste.
+- The only margin below 100% of the weekly figure exists because paid overflow is switched on. It guards against paying; it is not a saving rule. If paid overflow is off, there is no margin.
+- Never overflow the short window. That is where paid spend came from (L-31).
+- Check usage before each heavy job.
 
 ## Pattern: draft while the window is full, launch after the reset
 - Cheap work (briefs, prompts, reading via a small model) runs at any time.

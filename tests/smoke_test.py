@@ -507,6 +507,30 @@ def t_no_planned_v05_promise():   # I9: the L-30 promise was decided, not left h
     for rel in ("docs/lessons.md", "README.md", "docs/pipeline.md"):
         assert "planned for " + "v0.5" not in open(os.path.join(kit, rel), encoding="utf-8").read(), f"{rel} still promises v0.5 automation"
 
+def t_launch_text_quotes_paths():   # L-55: the launch text every lane gets carries the quote-every-path rule
+    def s(d):
+        drv(d, "add", "QP", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        run_until_idle(d)
+        lt = open(os.path.join(d, ".wrightcrew", "run", "lane_QP_a1_launch.txt"), encoding="utf-8").read()
+        assert "QUOTE EVERY PATH" in lt and "os.startfile" in lt, f"launch text lacks the rule: {lt[-300:]!r}"
+    return with_repo("land", s)
+
+def t_lessons_ids_and_scrub():   # item 6: ids stay consecutive and unique (never renumbered); new text carries no private detail
+    import re
+    kit = os.path.join(HERE, "..")
+    text = open(os.path.join(kit, "docs", "lessons.md"), encoding="utf-8").read()
+    ids = [int(m) for m in re.findall(r"^\| \*\*L-(\d+)\*\*", text, re.M)]
+    assert ids == list(range(1, len(ids) + 1)), f"lesson ids are not L-01..L-{len(ids)} in order: {ids[-5:]}"
+    assert ids[-1] >= 56, f"L-54..L-56 missing (last is L-{ids[-1]})"
+    rows = [ln for ln in text.splitlines() if re.match(r"^\| \*\*L-5[456]\*\*", ln)]
+    g = open(os.path.join(kit, "docs", "guidance.md"), encoding="utf-8").read()
+    b = open(os.path.join(kit, "docs", "budget.md"), encoding="utf-8").read()
+    mem = g[g.index("## The memory loop"):g.index("## Gates are necessary")]
+    use = b[b.index("## The usage rule"):b.index("## Pattern: draft while")]
+    for label, blob in (("L-54..56", "\n".join(rows)), ("memory loop", mem), ("usage rule", use)):
+        for bad in ("SGD", "Haiku", "Sonnet", "Opus", "Claude", "G:\\", "scratch/", "97 %", "97%", "pi.dev", "Hermes", "memory/"):
+            assert bad not in blob, f"{label} still contains {bad!r}"
+
 for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -> reviewed; draft held", t_land_and_review),
              ("C-1 unicode subject", t_unicode), ("C-2 missing runner -> failed", t_missing_runner),
              ("I-1 review covers the card range", t_review_range), ("I-2 CARD-CONFLICT text mid-subject", t_conflict_text),
@@ -537,7 +561,9 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("I4 AGENTS template: no P-02/section 9; cited paths exist after the copy", t_agents_template),
              ("I7 status shows idle minutes", t_status_idle_minutes),
              ("I9 status names dirty guarded files and the fix; nothing cleans them", t_status_names_dirty_files),
-             ("I9 L-30 no longer promises v0.5 automation", t_no_planned_v05_promise)]:
+             ("I9 L-30 no longer promises v0.5 automation", t_no_planned_v05_promise),
+             ("L-55 every lane's launch text carries the quote-every-path rule", t_launch_text_quotes_paths),
+             ("lessons: ids consecutive, L-54..L-56 present, no private detail in new text", t_lessons_ids_and_scrub)]:
     case(n, f)
 for r, n in results: print(f"{r:<4} {n}")
 print(f"{sum(r == 'ok' for r, _ in results)} ok / {sum(r == 'FAIL' for r, _ in results)} FAIL")

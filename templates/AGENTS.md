@@ -35,7 +35,7 @@ See `docs/roles.md`. The short form:
 2. **Restore only from your own card's snapshot**, taken after GREEN, fingerprinted (md5), and re-checked before
    every restore. Never restore from an older card's folder or kit. (L-09)
 3. **Green gate or no claim.** The gate is the suite's own summary line (`N failing; allowlist = M`, N==M),
-   never a grep count. (L-10)
+   never a grep count, and with the same failing names as the baseline. (L-10, L-51)
 4. **Card-conflict = stop.** If the card cannot be satisfied as written, stop with zero product files changed and
    report why. Do not bend the card. At most 3 fix cycles; the same FAIL twice = hard stop and restore.
 5. **New features ship OFF** behind a flag unless the card says otherwise. (L-14)
@@ -57,7 +57,7 @@ See `docs/roles.md`. The short form:
 3. **Host safety.** Close every process you start, by PID, and report leftovers (expected 0). Never kill by
    image name. Never touch files or processes you did not create. (L-04)
 4. **Shell safety.** In Git Bash never put `$` code inside a double-quoted PowerShell string. Always pass
-   `-NonInteractive`. Wrap anything that can hang in `timeout`. (L-18)
+   `-NonInteractive`. Wrap anything that can hang in `timeout`. Quote every path (it may contain a space) and never open a file with `start`, `explorer` or `os.startfile`. (L-18, L-55)
 5. **Loop prevention.** Reading the same thing 3 times without writing = write. Stuck 5 turns = log the block and stop.
 
 ## 7. Decisions
