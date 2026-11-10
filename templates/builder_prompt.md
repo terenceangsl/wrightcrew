@@ -3,7 +3,7 @@ TASK (builder role, <LOCAL lane | Claude>, <attended | unattended until <date>>)
 # Builder prompt <ID> (card: <path>) · maker <who> · checked by <who>, <date>
 
 ## 0. Read first
-- `AGENTS.md` §3-§6. The last 3 handoff entries via the window tool (never the whole log).
+- `AGENTS.md` §3-§6. The last 3 handoff entries (`tail`, never the whole log).
 - Never read <big files> whole.
 
 ## 1. Preconditions (if any fails: CARD-CONFLICT, zero product files changed, report why)

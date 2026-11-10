@@ -16,7 +16,7 @@ See `docs/roles.md`. The short form:
 ## 2. Startup (bounded)
 1. Read this file.
 2. Read the state file `<<docs/STATE.md>>`, which must stay small.
-3. Read the **last N entries** of the handoff log through a window tool, never the whole file. (L-01)
+3. Read the **last N entries** of the handoff log with `tail -n 40` or an editor line range, never the whole file. (L-01)
 4. Read the card or spec named in your dispatch.
 5. If your task appears nowhere: write a question entry and stop.
 
@@ -36,7 +36,7 @@ See `docs/roles.md`. The short form:
 4. **Card-conflict = stop.** If the card cannot be satisfied as written, stop with zero product files changed and
    report why. Do not bend the card. At most 3 fix cycles; the same FAIL twice = hard stop and restore.
 5. **New features ship OFF** behind a flag unless the card says otherwise. (L-14)
-6. **Every commit subject starts with the card id**: `[FIX-S02] ...`. The driver reads it. (P-02)
+6. **Every commit subject starts with the card id**: `[FIX-S02] ...`. The driver reads it.
 
 ## 5. Writing cards and prompts (planner)
 - **Re-measure every anchor** on the current disk, with line numbers, immediately before handing over. Code moves.

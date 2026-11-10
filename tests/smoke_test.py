@@ -456,6 +456,27 @@ def t_demo():   # item 3: the no-model demo reaches `reviewed`, from a folder wh
         assert r.returncode == 0 and "DEMO-1" in r.stdout and "reviewed" in r.stdout, f"rc {r.returncode}: {r.stdout[-400:]} {r.stderr[-300:]}"
     finally: rmtree(base)
 
+def t_agents_template():   # I4: the template carries no release history and every path it cites exists after the quick-start copy
+    import re
+    kit = os.path.abspath(os.path.join(HERE, ".."))
+    tpl = os.path.join(kit, "templates", "AGENTS.md")
+    assert os.path.exists(tpl), "templates/AGENTS.md is missing"
+    text = open(tpl, encoding="utf-8").read()
+    assert "P-02" not in text and "§9" not in text and "9. Versioning" not in text, "template carries P-02 or the release section"
+    readme = open(os.path.join(kit, "README.md"), encoding="utf-8").read()
+    step1 = readme.split("1. Copy ")[1].split("2. Copy ")[0]
+    for need in ("docs/", "templates/AGENTS.md", "docs/adr/"): assert need in step1, f"README step 1 does not mention {need}"
+    d = tempfile.mkdtemp(prefix="wrightcrew copy ")
+    try:
+        for name in ("wrightcrew", "templates", "tools", "scripts", "tests", "docs"): shutil.copytree(os.path.join(kit, name), os.path.join(d, name))
+        shutil.copy(tpl, os.path.join(d, "AGENTS.md")); shutil.copy(os.path.join(d, "templates", "STATE.md"), os.path.join(d, "docs", "STATE.md"))
+        os.makedirs(os.path.join(d, "docs", "adr"))
+        cited = set(re.findall(r"(?<![\w.])(?:docs|wrightcrew|templates|tools|scripts|tests)/[A-Za-z0-9_./-]*[A-Za-z0-9_]", text))
+        assert cited, "no paths found in the template"
+        missing = sorted(c for c in cited if not os.path.exists(os.path.join(d, *c.split("/"))))
+        assert not missing, f"cited paths missing after the quick-start copy: {missing}"
+    finally: rmtree(d)
+
 for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -> reviewed; draft held", t_land_and_review),
              ("C-1 unicode subject", t_unicode), ("C-2 missing runner -> failed", t_missing_runner),
              ("I-1 review covers the card range", t_review_range), ("I-2 CARD-CONFLICT text mid-subject", t_conflict_text),
@@ -482,7 +503,8 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("I3 read-only violation pauses builders and flags the parent", t_readonly_violation_pauses_builders),
              ("B1 example runner, agent cannot start -> note says so", t_example_runner_missing_agent),
              ("I5 example config deadline is in the future; run starts", t_example_config_deadline),
-             ("demo: examples/demo.py reaches reviewed from a path with a space", t_demo)]:
+             ("demo: examples/demo.py reaches reviewed from a path with a space", t_demo),
+             ("I4 AGENTS template: no P-02/section 9; cited paths exist after the copy", t_agents_template)]:
     case(n, f)
 for r, n in results: print(f"{r:<4} {n}")
 print(f"{sum(r == 'ok' for r, _ in results)} ok / {sum(r == 'FAIL' for r, _ in results)} FAIL")

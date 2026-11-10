@@ -70,8 +70,9 @@ become `reviewed`. No model runs, nothing is installed, and the folder is yours 
 
 Requires Python 3.9+ and git. Run every command from **your project's root**.
 
-1. Copy `wrightcrew/`, `templates/`, `tools/`, `scripts/`, `tests/` and `AGENTS.md` into your project. Fill in the `<<like this>>` parts of `AGENTS.md`, and
-   start `docs/STATE.md` and `docs/goals.md` from `templates/STATE.md` and `templates/goals.md`.
+1. Copy `wrightcrew/`, `templates/`, `tools/`, `scripts/`, `tests/` and the whole `docs/` folder into your project (the rules cite `docs/roles.md`, `docs/lessons.md`, `docs/permissions.md` and `docs/budget.md`).
+   Copy `templates/AGENTS.md` to `AGENTS.md` in your project root (the kit's own root `AGENTS.md` carries Wrightcrew's release rules; leave it behind) and fill in its `<<like this>>` parts.
+   Start `docs/STATE.md` and `docs/goals.md` from `templates/STATE.md` and `templates/goals.md`, and create an empty `docs/adr/` folder for locked decisions.
 2. Copy `wrightcrew.config.example.json` to `wrightcrew.config.json`. Set `guarded_paths` (your product code), the `runner` command
    (start from `tools/run_lane.example.py`), `health_url`, and `deadline` (the example's `2099-12-31T23:59:59` is a placeholder; set when the run must end, or delete the key). Add `.wrightcrew/` and `wrightcrew.config.json` to your `.gitignore`.
    *Upgrading from Cadre:* move `.cadre/run` to `.wrightcrew/run`, or the driver starts with an empty queue.
