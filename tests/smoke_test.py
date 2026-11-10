@@ -436,6 +436,26 @@ def t_example_runner_missing_agent():   # B1: the REAL wrapper, an agent that ca
         assert "runner could not start" in it["note"], f"note hides the cause: {it['note']!r}"
     finally: rmtree(d)
 
+def t_example_config_deadline():   # I5: the shipped example must not abort the first run
+    import datetime
+    c = json.load(open(os.path.join(HERE, "..", "wrightcrew.config.example.json"), encoding="utf-8"))
+    assert datetime.datetime.fromisoformat(c["deadline"]) > datetime.datetime.now() + datetime.timedelta(days=365), f"deadline {c['deadline']} is not far in the future"
+    d = make_repo()
+    try:
+        cp = os.path.join(d, "wrightcrew.config.json"); mine = json.load(open(cp)); mine["deadline"] = c["deadline"]; json.dump(mine, open(cp, "w"))
+        r = drv(d, "status")
+        assert r.returncode == 0, f"status with the example deadline failed: {r.stderr!r}"
+        q = run_until_idle(d, seconds=15)   # `run` must start, not abort on the deadline
+        assert "START" in open(os.path.join(d, ".wrightcrew", "run", "driver.log"), encoding="utf-8").read(), "driver did not start with the example deadline"
+    finally: rmtree(d)
+
+def t_demo():   # item 3: the no-model demo reaches `reviewed`, from a folder whose path has a space
+    base = tempfile.mkdtemp(prefix="wrightcrew demo ")
+    try:
+        r = sh([sys.executable, os.path.join(HERE, "..", "examples", "demo.py"), os.path.join(base, "my demo")], base, timeout=150)
+        assert r.returncode == 0 and "DEMO-1" in r.stdout and "reviewed" in r.stdout, f"rc {r.returncode}: {r.stdout[-400:]} {r.stderr[-300:]}"
+    finally: rmtree(base)
+
 for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -> reviewed; draft held", t_land_and_review),
              ("C-1 unicode subject", t_unicode), ("C-2 missing runner -> failed", t_missing_runner),
              ("I-1 review covers the card range", t_review_range), ("I-2 CARD-CONFLICT text mid-subject", t_conflict_text),
@@ -460,7 +480,9 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("I1 CARD-CONFLICT after src/ commits -> failed", t_conflict_with_product_changes),
              ("I2 two user stops leave the builder streak at 0", t_user_stop_not_a_failure),
              ("I3 read-only violation pauses builders and flags the parent", t_readonly_violation_pauses_builders),
-             ("B1 example runner, agent cannot start -> note says so", t_example_runner_missing_agent)]:
+             ("B1 example runner, agent cannot start -> note says so", t_example_runner_missing_agent),
+             ("I5 example config deadline is in the future; run starts", t_example_config_deadline),
+             ("demo: examples/demo.py reaches reviewed from a path with a space", t_demo)]:
     case(n, f)
 for r, n in results: print(f"{r:<4} {n}")
 print(f"{sum(r == 'ok' for r, _ in results)} ok / {sum(r == 'FAIL' for r, _ in results)} FAIL")

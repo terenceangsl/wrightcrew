@@ -1,8 +1,8 @@
 {
-  "_comment": "Copy to wrightcrew.config.json. Paths are relative to repo_root. The runner list is the command the driver runs per lane; {tools} {name} {launch} {log} {timeout} {model} are filled in.",
+  "_comment": "Copy to wrightcrew.config.json. `deadline` is a placeholder far in the future: set it to when the unattended run must end (local time); the driver refuses to start with a past deadline, and removing the key means no deadline. Paths are relative to repo_root. The runner list is the command the driver runs per lane; {tools} {name} {launch} {log} {timeout} {model} are filled in.",
   "repo_root": ".",
   "runtime_dir": ".wrightcrew/run",
-  "deadline": "2026-10-26T06:00:00",
+  "deadline": "2099-12-31T23:59:59",
   "stop_files": ["STOP", "USER_BACK"],
   "guarded_paths": ["src", "dist"],
   "health_url": "http://127.0.0.1:8080/v1/models",

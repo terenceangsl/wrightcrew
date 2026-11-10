@@ -54,6 +54,18 @@ It is not a framework or a server. It is:
 
 The one rule above all: **if you are the maker, you need a checker.** Nothing a maker writes runs until a different session has verified it.
 
+## Try it first (no model, about 15 seconds)
+
+From the folder that holds this kit (needs Python 3.9+ and git), run:
+
+```
+python examples/demo.py "my wrightcrew demo"
+```
+
+It builds a throwaway repo in that new folder (a path with spaces is fine), queues one card, and starts the real driver with a fake agent
+(`examples/fake_agent.py`). You watch `DEMO-1` go `queued` → `running` → `landed`, a review card go `queued` → `running` → `landed`, and then `DEMO-1`
+become `reviewed`. No model runs, nothing is installed, and the folder is yours to read and delete.
+
 ## Quick start
 
 Requires Python 3.9+ and git. Run every command from **your project's root**.
@@ -61,7 +73,7 @@ Requires Python 3.9+ and git. Run every command from **your project's root**.
 1. Copy `wrightcrew/`, `templates/`, `tools/`, `scripts/`, `tests/` and `AGENTS.md` into your project. Fill in the `<<like this>>` parts of `AGENTS.md`, and
    start `docs/STATE.md` and `docs/goals.md` from `templates/STATE.md` and `templates/goals.md`.
 2. Copy `wrightcrew.config.example.json` to `wrightcrew.config.json`. Set `guarded_paths` (your product code), the `runner` command
-   (start from `tools/run_lane.example.py`) and `health_url`. Add `.wrightcrew/` and `wrightcrew.config.json` to your `.gitignore`.
+   (start from `tools/run_lane.example.py`), `health_url`, and `deadline` (the example's `2099-12-31T23:59:59` is a placeholder; set when the run must end, or delete the key). Add `.wrightcrew/` and `wrightcrew.config.json` to your `.gitignore`.
    *Upgrading from Cadre:* move `.cadre/run` to `.wrightcrew/run`, or the driver starts with an empty queue.
 3. Write cards with `templates/card.md` and builder prompts with `templates/builder_prompt.md`. Get each one checked by a
    fresh session (`templates/check_report.md`).
