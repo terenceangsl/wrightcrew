@@ -422,6 +422,20 @@ def t_readonly_violation_pauses_builders():   # I3: pipeline.md: after a read-on
         assert "V" in drv(d, "status").stdout.split("counts:")[1], "parent hidden from default status"
     return with_repo("review_writes_code", s)
 
+def t_example_runner_missing_agent():   # B1: the REAL wrapper, an agent that cannot start: the note must say so
+    runner = os.path.abspath(os.path.join(HERE, "..", "tools", "run_lane.example.py"))
+    d = make_repo()
+    try:
+        cp = os.path.join(d, "wrightcrew.config.json"); c = json.load(open(cp))
+        c["runner"] = [sys.executable, runner, "--timeout", "{timeout}", "--log", "{log}", "--launch", "{launch}", "--", "no_such_agent_cmd_xyz", "-p"]
+        json.dump(c, open(cp, "w"))
+        drv(d, "add", "NA", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        q = run_until_idle(d)
+        it = state(q, "NA")
+        assert it["state"] == "failed", f"NA is {it['state']}"
+        assert "runner could not start" in it["note"], f"note hides the cause: {it['note']!r}"
+    finally: rmtree(d)
+
 for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -> reviewed; draft held", t_land_and_review),
              ("C-1 unicode subject", t_unicode), ("C-2 missing runner -> failed", t_missing_runner),
              ("I-1 review covers the card range", t_review_range), ("I-2 CARD-CONFLICT text mid-subject", t_conflict_text),
@@ -445,7 +459,8 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("W2-03 a live real driver blocks run and recover; status RUNNING", t_live_driver_blocks),
              ("I1 CARD-CONFLICT after src/ commits -> failed", t_conflict_with_product_changes),
              ("I2 two user stops leave the builder streak at 0", t_user_stop_not_a_failure),
-             ("I3 read-only violation pauses builders and flags the parent", t_readonly_violation_pauses_builders)]:
+             ("I3 read-only violation pauses builders and flags the parent", t_readonly_violation_pauses_builders),
+             ("B1 example runner, agent cannot start -> note says so", t_example_runner_missing_agent)]:
     case(n, f)
 for r, n in results: print(f"{r:<4} {n}")
 print(f"{sum(r == 'ok' for r, _ in results)} ok / {sum(r == 'FAIL' for r, _ in results)} FAIL")

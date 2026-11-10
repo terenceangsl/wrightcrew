@@ -93,7 +93,12 @@ def kill_tree(pid):
     if os.name == "nt":
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True)
     else:
-        try: os.killpg(os.getpgid(pid), signal.SIGKILL)
+        try: pgid = os.getpgid(pid)
+        except OSError: return
+        try: os.killpg(pgid, signal.SIGTERM)   # I6: let the runner end the agent's own session first
+        except OSError: return
+        time.sleep(3)
+        try: os.killpg(pgid, signal.SIGKILL)
         except OSError: pass
 
 
@@ -290,6 +295,8 @@ def decide(cfg, it, rc, note, start):
     commits = card_commits(cfg, it["id"], start)
     shas = [c[0] for c in commits]
     if rc in (-2, -3): return "failed", shas, note
+    if rc == 127:   # B1: the runner could not start the agent; do not let "no [ID] commit" hide the cause
+        return "failed", shas, f"runner could not start the agent (rc 127); see lane_{it['id']}_a{max(1, it['attempts'])}.log"
     if it["role"] == "builder":
         conflict = any(s.lstrip()[len(it["id"]) + 2:].lstrip().upper().startswith("CARD-CONFLICT") for _, s in commits)
         if conflict:
