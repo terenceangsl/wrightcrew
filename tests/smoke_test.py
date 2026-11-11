@@ -412,6 +412,18 @@ def t_user_stop_not_a_failure():   # I2: two user stops must not pause the build
         assert q["builder_fail_streak"] == 0, f"two user stops gave streak {q['builder_fail_streak']}"
     return with_repo("hang", s)
 
+def t_backstop_timeout_counts():   # I2 other half: a backstop timeout (rc -3) is a real failure and still counts
+    def s(d):
+        cp = os.path.join(d, "wrightcrew.config.json"); c = json.load(open(cp))
+        c["lane_timeout_s"] = -600   # backstop = timeout + 600 s = already passed, so the first poll ends the lane
+        json.dump(c, open(cp, "w"))
+        drv(d, "add", "BT", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        q = run_until_idle(d)
+        it = state(q, "BT")
+        assert it["state"] == "failed" and "backstop timeout" in it["note"], f"BT is {it['state']}: {it['note']!r}"
+        assert q["builder_fail_streak"] == 1, f"a backstop timeout gave streak {q['builder_fail_streak']}, expected 1"
+    return with_repo("hang", s)
+
 def t_readonly_violation_pauses_builders():   # I3: pipeline.md: after a read-only violation builders pause
     def s(d):
         drv(d, "add", "V", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus", "--order", "10")
@@ -606,6 +618,7 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("W2-03 a live real driver blocks run and recover; status RUNNING", t_live_driver_blocks),
              ("I1 CARD-CONFLICT after src/ commits -> failed", t_conflict_with_product_changes),
              ("I2 two user stops leave the builder streak at 0", t_user_stop_not_a_failure),
+             ("I2 a backstop timeout (rc -3) still counts: streak 1", t_backstop_timeout_counts),
              ("I3 read-only violation pauses builders and flags the parent", t_readonly_violation_pauses_builders),
              ("B1 example runner, agent cannot start -> note says so", t_example_runner_missing_agent),
              ("I5 example config deadline is in the future; run starts", t_example_config_deadline),

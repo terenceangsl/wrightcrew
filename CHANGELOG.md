@@ -1,16 +1,18 @@
 # Changelog
 
-## Unreleased (v0.5 work on branch `v0.5`; not yet checked or tagged)
-From the independent Fable review of v0.4.0 (2026-11-10). Items 1 to 8; the release check is still to come.
+## v0.5.0 (2026-11-11; checked by a fresh Sonnet checker on 2026-11-11, PASS WITH FIXES, fixes in [V0.5-9]; report `Wrightcrew_v05_release_check.md`, a private file not shipped)
+From the independent Fable review of v0.4.0 (2026-11-10). Items 1 to 8; the release check was item 9.
 - **Driver (I1-I3):** a CARD-CONFLICT after committed product changes is `failed`, not `stopped`; a user stop (rc -2) no longer counts toward the builder fail streak (the backstop timeout is rc -3 and still counts); a read-only violation by a review/docs lane now pauses the builders and annotates the parent card.
 - **Runner (B1, I6):** `tools/run_lane.example.py` resolves the agent with `shutil.which`, so `pi.cmd` starts on Windows; a launch failure is written to the lane log and shown as "runner could not start the agent" (rc 127). On POSIX a stop ends the agent too (SIGTERM, then SIGKILL; unverified on Linux/macOS). New `tests/test_run_lane.py`.
 - **Quick start (I5):** the example deadline is 2099-12-31; `examples/demo.py` runs a no-model demo, queued to reviewed.
 - **Template (I4):** `templates/AGENTS.md` is the user template without Wrightcrew's release section; the README copy list includes `docs/`.
 - **Idle visibility (I7, I9):** `status` shows idle minutes and names dirty guarded files and the fix; the driver never cleans a tree (L-30 decided).
 - **Lessons:** L-54 automate, don't remind; L-55 quote every path; L-56 dispatcher blocking wait; L-47 and L-51 extended; memory loop in `docs/guidance.md`; usage rule in `docs/budget.md`.
-- **Tools and CI (I10):** `tools/release_check.py` (README version, test counts and lesson range against the CHANGELOG, the tests and the tag); `.github/workflows/test.yml`.
+- **Tools and CI (I10):** `tools/release_check.py` (README version, test counts and lesson range against the CHANGELOG, the tests and the tag); `.github/workflows/test.yml` (not yet run).
 - **Docs sweep (I8 and the minors):** README claims scoped (builder cards, lessons); `pi` explained and linked; README Checked line covers v0.4.0; L-21 matches the runner; `checked` explained in `docs/pipeline.md`; the launch text quotes the prompt path; the refill template has no placeholder; game words removed from the templates; private sources named once as private.
-- **Tests:** smoke 25 -> 40 cases; `tests/test_run_lane.py` (6 cases).
+- **Release-check fixes ([V0.5-9]):** L-51 states the 84-from-119 count with its source and date; a smoke case shows a backstop timeout (rc -3) still counts toward the builder streak.
+- **Tests:** smoke 25 -> 41 cases; `tests/test_run_lane.py` (6 cases, one skipped per OS); `tests/test_lane_summary.py` unchanged (5).
+- **Not measured:** Linux, macOS, Python 3.9, CI, and a real model lane.
 
 ## v0.4.0 (2026-11-08; drafted 2026-10-21, checked by fresh Opus checkers on 2026-11-01, 2026-11-07 and 2026-11-08)
 Folds in the ten findings from the Auto Crawler work of 2026-10-19..21 (the author's private findings file; not shipped).
