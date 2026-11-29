@@ -8,8 +8,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
-        python: ["3.9", "3.13"]
+        # Linux 3.9 is pinned to ubuntu-24.04: on 2026-11-29 ubuntu-latest (Ubuntu 26.04) failed with "The version '3.9' with architecture 'x64' was not found for Ubuntu 26.04".
+        include:
+          - { os: windows-latest, python: "3.9" }
+          - { os: windows-latest, python: "3.13" }
+          - { os: ubuntu-24.04, python: "3.9" }
+          - { os: ubuntu-latest, python: "3.13" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
