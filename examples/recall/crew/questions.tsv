@@ -1,0 +1,17 @@
+# class<TAB>question<TAB>expected ids<TAB>extra phrasings (reworded only). Synthetic.
+# Rows 1-2 need authority before freshness; rows 3-4 need the 60 % rule (their answer is a partial match).
+direct	can the checker be the maker	RUL-1
+direct	when do releases ship	RUL-5
+direct	zip export of owl recordings	ASK-3
+direct	spectrogram colours on the recorder screen	ASK-1
+direct	how are recordings stored	RUL-3
+direct	night mode default	RUL-4
+direct	cloud sync while charging	DEC-3
+direct	battery drain on old phones	LS-1
+reworded	which provider draws the sightings	DEC-1	map tiles for sightings	open-source map service
+reworded	where may tests put their audio	LS-2	tests temp folders	test wrote into real recordings folder
+none	push notifications for new bird calls	
+none	price of the premium subscription	
+none	translate the app into Spanish	
+none	export recordings as mp3	
+none	backup the cloud sync to tape	

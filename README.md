@@ -37,7 +37,7 @@ It is not a framework or a server. It is:
 - **A lessons file**, which records each incident and the rule it produced.
 - **A lane-log summariser and a template** (v0.4.0): `tools/lane_summary.py` summarises a JSONL lane log, and `templates/lessons_file.md` is a per-role lessons-file template.
 - **A guidance guide** (`docs/guidance.md`): how lessons, a recipe, gates and a scorecard trained a local model without fine-tuning.
-- **A retrieval design** (`docs/retrieval.md`): how a crew finds what it already knows (exact lookup, keyword search over curated records, a gate for memory changes). It is a design with its measurements; the code is not in the kit yet.
+- **A retrieval design** (`docs/retrieval.md`): how a crew finds what it already knows (exact lookup, keyword search over curated records, a gate for memory changes). It is a design with its measurements; the read side (records, readers, `get` / `find` / `check` / `test`) is in the kit as `wrightcrew/recall/`, the gate is not.
 
 ## The crew
 
@@ -101,13 +101,13 @@ Requires Python 3.9+ and git. Run every command from **your project's root**.
 - `docs/lessons.md`: every incident and the rule it produced. **Read this before your first unattended run.**
 - `docs/budget.md`: pacing paid models, so the short usage window does not overflow into paid spend.
 - `docs/guidance.md`: training a local model with guidance (lessons, recipe, gates, self-look, scorecard).
-- `docs/retrieval.md`: finding what the crew already knows (records, keyword search, ranking, a gate for memory changes, privacy). A design with its measurements; the code is not in the kit yet.
+- `docs/retrieval.md`: finding what the crew already knows (records, keyword search, ranking, a gate for memory changes, privacy). A design with its measurements; the read side is in `wrightcrew/recall/` (examples in `examples/recall/`), the gate is not.
 - `CHANGELOG.md`: what changed in each version.
 
 ## Status
 
 v0.5.0 (lessons L-01..L-65; L-57..L-65 are unreleased, not part of the v0.5.0 release; CHANGELOG), 2026-11-11: driver outcome fixes, a runner that starts on Windows, a no-model demo, `templates/AGENTS.md`, idle visibility, lessons L-54..L-56, `tools/release_check.py` and CI, on top of the v0.4.0 docs and tools. v0.3.1 and v0.4.0 are tagged, and `git tag` shows whether v0.5.0 is; v0.3.2 and v0.3.3 are untagged (AGENTS.md section 9). The driver generalises the one that ran the Auto Crawler away-week.
-- **Unreleased** (docs and CI config only; no change to the kit's code; not yet checked): `docs/retrieval.md`, the retrieval design with its measurements (the code is not in the kit yet), and lessons L-57..L-64 from building it. CI-FIX-1: the Linux Python 3.9 test job runs on `ubuntu-24.04` (lesson L-65).
+- **Unreleased** (docs, CI config and the read-side retrieval package `wrightcrew/recall/`; no change to `wrightcrew/driver.py`; not yet checked): `docs/retrieval.md`, the retrieval design with its measurements, its read side as config-driven code with two synthetic example profiles (RECALL-PORT-1; the gate is not in the kit), and lessons L-57..L-64 from building it. CI-FIX-1: the Linux Python 3.9 test job runs on `ubuntu-24.04` (lesson L-65).
 - **Changed since v0.3.2.** D-1: the `queue.lock` stale breaker claims the stale file by atomic rename, re-reads it, and puts a live lock back instead of deleting it (L-26); D-2: L-30 now describes what the driver does; D-3: the README stop note names `stop_kills_running_lane`. Smoke tests: 25 cases.
 - **Changed in v0.3.2.** V-05: a live pid in `driver.pid` counts as a driver only if its command line contains `driver.py` (a reused pid is stale); V-06: `recover` reads `driver.pid` once and deletes it only if the value is unchanged; V-10: `set-state --maker`; W2-02: the driver.py check ignores case (Windows); W2-05: the delete-by-hand hint appears only when the command line cannot be read; the "Runs on" section now describes any OpenAI-style local server. Smoke tests: 23 cases.
 - **Changed since v0.3.** Checker equal to maker is refused; the driver lock is written atomically and deleted only by its owner (an empty or dead `driver.pid` is LOCKED until `recover`); a WARNING is logged for each missing `guarded_paths` entry; `status` prints ASCII and flags a stale lock; a queued builder card needs a named maker; the health script reports MODEL DOWN correctly; the README claims are now measured and the quick start covers the runner, isolation and gitignore; lessons L-23..L-34 and `docs/budget.md` are new; MIT license.

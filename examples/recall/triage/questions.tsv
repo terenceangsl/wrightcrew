@@ -1,0 +1,17 @@
+# class<TAB>question<TAB>expected ids<TAB>extra phrasings (reworded only). Synthetic.
+# Rows 1-2 need authority before freshness; rows 3-4 need the 60 % rule (their answer is a partial match).
+direct	what to do for an impossible travel alert	RB-impossible-travel
+direct	encoded powershell alert	RB-encoded-powershell
+direct	ws-0412 stager isolated sandbox	CASE-102
+direct	svc-backup second region egress traffic	CASE-101
+direct	who confirmed the grp-admins new admin case	CASE-105
+direct	mass download runbook baseline	RB-mass-download
+direct	stale vpn egress list	TL-1
+direct	steps for a suspicious email report	RB-phish-report
+reworded	staff member pulled thousands of documents	RB-mass-download,CASE-103	mass download files document store	user downloads files baseline
+reworded	case closed without a named reviewer	TL-2	verdict no named confirmer	case names who confirmed it
+none	ransomware encryption on the file server	
+none	usb drive inserted on a kiosk	
+none	dns tunnelling to a rare domain	
+none	impossible travel for printer firmware	
+none	verdict for host ws-9999	

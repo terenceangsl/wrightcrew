@@ -1,0 +1,14 @@
+{
+  "root": ".",
+  "sources": [
+    {"name": "ledger", "path": "ledger.md", "reader": "pipe_lines", "id_pattern": "(ASK|DEC|PARK)-[0-9]+",
+     "columns": ["status", "time", "owner", "text", "keys"],
+     "kind_map": {"ASK-": "ask", "DEC-": "decision", "PARK-": "park"}, "privacy": "public"},
+    {"name": "rulings", "path": "rulings.md", "reader": "table_rows", "id_pattern": "RUL-[0-9]+", "kind": "ruling",
+     "time_column": "date", "status_column": "status", "privacy": "public"},
+    {"name": "lessons", "path": "lessons.md", "reader": "headings", "id_pattern": "LS-[0-9]+", "kind": "lesson",
+     "privacy": "public"}
+  ],
+  "questions": "questions.tsv",
+  "raw": ["raw_words.txt"]
+}

@@ -9,7 +9,8 @@ it measured, and what went wrong while it was built. Every number here was measu
 are known.
 
 **Status.** This is a design with its measurements. The tools described ran in the origin project from 2026-11-23.
-They are not yet shipped as code in this kit; see "What is not in the kit yet" at the end.
+The read side (records, readers, get/find/check/test) is now in this kit as config-driven code; the gate is not.
+See sections 12 and 13 at the end.
 
 ## 1. The failure that started it (2026-11-23)
 
@@ -76,8 +77,8 @@ What it is not: there is no vector database and no embedding model. Embeddings a
 9. **Measure with questions from real incidents.** Keep a fixed set, score it before and after every change, and
    never tune to it without saying so (section 7; L-63).
 10. **Private stays out of the repo.** Private records live outside it and can be used in a session; they must never
-    reach a card, a worker's prompt or a file in the repo (section 9; `--public` and the leak check enforce this by
-    convention and by scan, not by construction).
+    reach a card, a worker's prompt or a file in the repo (section 9). `--public` never loads them; that a card gets
+    `--public` output, and that no file in the repo holds a private term, rest on convention and on the leak scan.
 
 ## 4. The record
 
@@ -225,12 +226,18 @@ agents is not.** The tool cannot know who typed the yes, so an agent alone could
 ## 9. Privacy
 
 - Private records live outside the repo. So do the index and the test questions, because they contain them.
-- A record is `public`, `session` or `private`. Cards and workers get `--public` only.
+- A record is `public`, `session` or `private`. Cards and workers get `--public` only. With `--public`, private and
+  session records are dropped when the records are loaded, before indexing, chains or output; a replacement that was
+  dropped prints as `replaced (not public)`, with no id.
+- A public record must not cite a private or session id in its text or `by`: `check` fails it as `PRIV-REF`, printing
+  the public record's id and the position only. It matches whole ids, so one glued to letters or digits is not
+  flagged (section 12).
 - A private hit is printed with a `[PRIVATE]` tag. It may be used in the conversation and never written into the repo.
 - Content the user marks private is moved to the private store **first**, then cut from repo files, leaving a pointer
   that holds a label and the note's name, never the content (L-61).
-- A leak check reads a list of private terms kept outside the repo and scans tracked files. It prints file, line and
-  the term's line number in the list, never the term (L-58).
+- A leak check reads a list of private terms kept outside the repo and scans the repo's files: in git, tracked files
+  and untracked files that git does not ignore (section 12). It prints file, line and the term's line number in the
+  list, never the term (L-58).
 
 ## 10. What went wrong while building it
 
@@ -263,14 +270,82 @@ These are the teething problems, with what each one cost. They are the reason fo
    the summary.
 9. **Have every part checked by a session that did not build it**, with temp folders only.
 
-## 12. What is not in the kit yet
+## 12. What is in the kit, and what is not yet
 
-- **The code.** The readers, the search tool and the gate ran in the origin project. Porting them here with sources,
-  kinds and paths as config is planned.
+**In the kit (unreleased, [RECALL-PORT-1]): the read side.** `wrightcrew/recall/` holds the record and its checks
+(section 4), four readers chosen by config, and `get`, `find`, `check` and `test` with the exit codes, the 60 % rule,
+`PARTIAL` and the ranking rule of sections 5 and 6. Sources, id patterns, kinds, privacy, the private-term list and
+the question set are config; no path or id of the origin project is in the code. Standard library only. Two
+synthetic example profiles show it on a crew's own files and on alert triage. It has not yet been run on a real
+project's data in this form.
+
+Not in the kit yet:
+
+- **The gate for memory changes** (section 8). The read side never writes a record.
+- **A stored index.** Records are rebuilt from the home files on every run, which is quick at example size; an index
+  file (outside the repo, since it holds private records) is for when that gets slow.
 - **Typed links between records** (same incident, caused by, replaced by) and following them at search time.
 - **A test case per lesson**, so a lesson is promoted when its test passes and retired when the test stops earning
   its place. Without this, unattended promotion of lessons has no defence.
 - **Unattended memory changes.** Not allowed today (section 8).
+
+Known limits and choices of the read side:
+
+- **Big or binary sources.** Readers and the dead-source check load each source file whole, with no size cap, and a
+  binary file is read as garbage text, not skipped. Keep sources to text files of a sensible size.
+- **What the leak scan covers.** In a git repo it reads tracked files and untracked files that git does not ignore;
+  git-ignored files are neither scanned nor listed (outside git it walks the whole root). Each file is read whole. A
+  file it cannot open is listed as `NOT SCANNED (cannot be read)` and fails `check`; a file it takes for binary (a
+  NUL byte that is not UTF-16) is listed as `NOT SCANNED (binary)` and counted, but `check` still passes, so a text
+  file holding one NUL is not searched for terms. Read the "not scanned" count.
+- **One terms-file test, at start-up.** Before any source is read, the tool lists every file the config names (each
+  source of every reader, the `raw` globs, `questions`) and exits 2 if one is the terms file: the same real path or
+  the same file (`os.path.samefile`, so a hard link or junction counts); if a comparison raises, it refuses too. For
+  `check`, the files that records' `src` pointers name are tested the same way before `check` opens them. There is no
+  second guard on the reads themselves. Only the leak scan reads the terms file.
+- **`--public` by construction.** With `--public`, private and session records are never loaded into the index, the
+  chain or the id list, and the reading warnings (`MISSING`, `SKIPPED`) are not printed, so no line, warning or count
+  can depend on whether one exists; run without `--public` to see those warnings. A public record whose own text
+  names a private id would still print it; `check` fails that record as `PRIV-REF`. `PRIV-REF` matches whole ids
+  only (L-64): an id glued to letters or digits (`seeK-9`, `K-9x`) is not flagged, and `--public` prints it.
+- **One pass mark for direct and reworded.** `test` counts direct and reworded questions together (at least 90 %),
+  where section 7 gives each class its own mark. Read the two counts on the result line separately.
+- **One-word phrasings are skipped.** `find roof drains cleared` without quotes is three one-word phrasings; each is
+  skipped (unless it is an id) and the result is "nothing found", with a warning on stderr. Quote a phrasing that
+  has spaces.
+- **DUP counts across homes.** `check` reports one live id that appears in two sources as `DUP`, as section 4 says;
+  the earlier tool grouped ids by home file, so the same id in two homes (even of one source) was not a `DUP`.
+- **The whole id is a token.** An id such as `RUL-5` is searchable whole as well as in its parts, as in the earlier
+  tool.
+
+## 13. Use it
+
+1. Copy `examples/recall/crew/config.json` next to your files and list your sources. Each entry names a `path` (a
+   file, a folder of `*.md` files or a glob, relative to `root`), a `reader` and an `id_pattern`:
+   - `pipe_lines`: one record per line `<id> | <cell> | ...`; `columns` names the cells (`status`, `time`, `text`,
+     `by`, `keys`; a `keys` cell holds `src=...` and `by=...`).
+   - `headings`: one record per markdown heading (`level`, default 2); the id is found in the heading.
+   - `notes`: one file per note with a front-matter block; `private: true`, `status: superseded` and `by:` are read.
+   - `table_rows`: one record per markdown table row whose id cell matches.
+   `kind`, `kind_map` (by id prefix or front-matter value) and `privacy` set what each record is. `kinds` and
+   `kind_weights` add kinds of your own (the triage example adds `runbook` at 1.5).
+2. Write the question set (`questions`): `direct|reworded|none<TAB>question<TAB>expected ids<TAB>more phrasings`.
+   Ten from your past losses and five with no answer (section 11.4). Keep it outside the repo when it names private
+   records.
+3. Put the private-term list (`terms_file`) outside the repo. The tool refuses one inside `root`, the config folder or
+   their git repo, and at start-up, before reading, refuses (exit 2) any file the config names (a source, `raw`,
+   `questions`) or a record's `src` names for `check` that is the same file.
+4. Run, from the kit folder:
+
+```
+python -m wrightcrew.recall.cli --config "path/to/config.json" check
+python -m wrightcrew.recall.cli --config "path/to/config.json" test
+python -m wrightcrew.recall.cli --config "path/to/config.json" find "three to six words" "another phrasing" --public
+python -m wrightcrew.recall.cli --config "path/to/config.json" get RUL-5
+```
+
+5. Put one line in your start rules (section 11.7): search with `find` before answering "did I say", and give cards
+   and workers `find --public` output only.
 
 ## Limits of this page
 

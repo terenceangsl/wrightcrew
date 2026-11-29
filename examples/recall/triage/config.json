@@ -1,0 +1,44 @@
+{
+  "root": ".",
+  "kinds": [
+    "runbook"
+  ],
+  "kind_weights": {
+    "runbook": 1.5
+  },
+  "sources": [
+    {
+      "name": "runbooks",
+      "path": "runbooks.md",
+      "reader": "headings",
+      "id_pattern": "RB-[a-z0-9-]+",
+      "kind": "runbook",
+      "privacy": "public"
+    },
+    {
+      "name": "cases",
+      "path": "cases/*.md",
+      "reader": "notes",
+      "id_prefix": "",
+      "id_field": "name",
+      "kind": "case",
+      "time_field": "time",
+      "privacy": "session",
+      "text_fields": [
+        "entity",
+        "technique",
+        "verdict",
+        "confirmed_by"
+      ]
+    },
+    {
+      "name": "lessons",
+      "path": "lessons.md",
+      "reader": "headings",
+      "id_pattern": "TL-[0-9]+",
+      "kind": "lesson",
+      "privacy": "public"
+    }
+  ],
+  "questions": "questions.tsv"
+}
