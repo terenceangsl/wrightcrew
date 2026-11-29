@@ -24,6 +24,9 @@ Measured afterwards:
 | A search of the user's lines only | 4.0 s, 1 exact hit |
 | Where the statement was stored | nowhere: no note, no ledger row, no ruling |
 
+The 4.0 s search of the user's lines was written and run after the five-agent hunt; had it existed, the hunt would
+not have been needed.
+
 Two findings came out of it:
 
 1. **Nothing was retrieving.** The project had notes, a ledger and a start text that is put in front of every session.
@@ -156,17 +159,19 @@ answer. Questions came from real incidents.
 |---|---|---|---|
 | Direct | 9 of 20 | 18 of 20 | 18 |
 | Reworded, as asked | 0 of 10 | 1 of 10 | |
-| Reworded, with three phrasings written by a separate session | | 8 of 10 | 6 |
-| No answer exists | 0 of 5 (measured on the first 5 only) | 10 of 10 | 10 |
+| Reworded, with three phrasings written by a separate session | not measured | 8 of 10 | 6 |
+| No answer exists | 0 of 5 (the first set of 5) | 10 of 10 | 10 |
 
-A search takes 0.01 to 0.04 s once the index is loaded; a cold command 0.2 s. The index held 946 records at first and
-1,649 six days later.
+The no-answer mark is all 10, so a single false hit fails it.
+
+The scores are from 2026-11-23. A search takes 0.01 to 0.04 s once the index is loaded; a cold command 0.2 s. The
+index held 946 records on 2026-11-23 and 1,649 on 2026-11-29.
 
 Three things the numbers taught:
 
-- **Keyword search cannot find a synonym.** "Quota" and "budget" are different words to it. Three of nine reworded misses
-  shared no word at all with their answer. Loosening the match would not help them, and it made a no-answer question
-  return a false hit. Rewording by the asking model lifted the score from 1 to 8.
+- **Keyword search cannot find a synonym.** "Quota" and "budget" are different words to it. Three of nine reworded
+  misses shared no word at all with their answer. Loosening the match would not help them, and it made a no-answer
+  question return a false hit. Rewording by the asking model lifted the score from 1 to 8.
 - **The no-answer set must be hard.** With 5 easy no-answer questions the score was 5 of 5. With 5 harder ones added,
   one returned a false hit. That is what led to the `PARTIAL` label.
 - **The pass mark sits on a knife edge.** One new record can flip it. Grow the question set as the memory grows.
@@ -224,7 +229,7 @@ These are the teething problems, with what each one cost. They are the reason fo
 | Five check reports quoted a private term as their search pattern. | Never write a private term, not even as a pattern. Read the list by path; print line numbers (L-58). |
 | The maker's own tests passed every round; a fresh checker found a real fault in nine of eleven rounds. | A maker never checks its own work (L-12). Ask the checker to break a copy on purpose and report which breaks the tests miss. |
 | After five rounds of patching one feature, each fix created the next finding. | After the second failed round on the same area, stop patching and propose a simpler rule and what it costs (L-59). |
-| The first private-term scan matched inside a longer word in a third-party asset: 16 false hits. | Match whole words. |
+| The first private-term scan matched inside a longer word in a third-party asset: 16 false hits. | Match whole words (L-64). |
 | The score fell when the data grew, with no code change. | Re-run the question set on real data after every milestone, not only after code changes (L-63). |
 | A search rule added to a tool was unused until one line named it in the orchestrator's rules. | A tool nobody is told to use is not used. Put it in the start rules (L-62). |
 
