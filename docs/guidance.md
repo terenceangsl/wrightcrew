@@ -24,7 +24,7 @@ A local model needed no fine-tuning to get better. What changed it was four writ
 
 ## The memory loop (new, lightly measured; extends L-53)
 Sessions forget, so the files must remember. The user found the mentor's memory getting worse (2026-11-07), and L-53 says to keep a state file; this loop keeps that file and the memory notes fed.
-It is one day old: it was agreed on 2026-11-10, its first harvest matched 6 of 6 sampled quotes, and its monthly verify step has never been run. Treat it as a design to try, not a result.
+It was agreed on 2026-11-10, its first harvest matched 6 of 6 sampled quotes, and its monthly verify step has never been run. Treat it as a design to try, not a result.
 1. **Harvest** (a small, cheap reader model). After each compaction, at the wrap-up of a big stretch, and daily, it reads the new part of the session transcripts (user and assistant text, not tool dumps) and writes candidate bullets to an inbox folder. Each bullet has a type (ask, ruling, correction, mistake or fact), a verbatim quote, a date and a source (session id and transcript time). It writes "unsure" rather than guess; about 40 bullets per file at most.
 2. **Spot-check.** Before trusting a harvest, check 5 or more quotes against the transcript with `grep -F`. If a harvest looks thin, wrong or full of "unsure", a fresh mid-size validator checks it against the transcript before it goes on.
 3. **Curate** (a strong model, once a day or at about 40 bullets). It merges the inbox into the memory notes (one fact per file, dedupe, delete the wrong ones, "do better next time" lessons), marks the inbox file "curated" with a one-line summary, and sends the open-asks and state items back to the mentor as a list.

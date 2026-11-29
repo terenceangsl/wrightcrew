@@ -5,7 +5,8 @@ never written. It is that the session that needs the fact cannot find it, finds 
 disagree. A larger context window does not fix this: the right 300 words still have to be chosen from the rest.
 
 This page describes the retrieval design used in the project Wrightcrew was extracted from ("the origin project"), what
-it measured, and what went wrong while it was built. Every number here was measured there on the date given.
+it measured, and what went wrong while it was built. Every number here was measured there; dates are given where they
+are known.
 
 **Status.** This is a design with its measurements. The tools described ran in the origin project from 2026-11-23.
 They are not yet shipped as code in this kit; see "What is not in the kit yet" at the end.
@@ -48,7 +49,8 @@ What this design is, in common terms:
 - **A keyword core.** Exact lookup by id, then ranked keyword search (BM25) over a small set of curated records.
 - **Agentic rewording.** The asking model tries up to three phrasings before it says "not found".
 - **Corrective labelling.** A weak match is labelled as weak, and "nothing found" is a correct answer.
-- **Modular.** Readers, index, search and the approval step are separate files; a source is one line of config.
+- **Modular.** Readers, index, search and the approval step are separate files; adding a source is one small
+  reader plus one line of config.
 
 What it is not: there is no vector database and no embedding model. Embeddings are held back as a measured fallback
 (section 7). The reasons: results from a keyword search can be explained in one line, and they need no extra service.
@@ -67,13 +69,15 @@ What it is not: there is no vector database and no embedding model. Embeddings a
    an exact tie (section 6 shows why; L-60).
 6. **"Nothing found" is an answer.** A confident wrong hit is worse than none. A match on only some of the words is
    printed as `PARTIAL`, and the tool's exit code says so.
-7. **The asking model rewords.** It is already good at synonyms. One command takes several phrasings.
+7. **The asking model rewords.** It is already good at synonyms. One command takes several phrasings
+   (measured with a separate session; see section 7).
 8. **Memory changes pass a human gate.** A new note, a removal, or new search words are first a candidate. They are
    written only after the user has seen exactly that list and said yes (section 8).
 9. **Measure with questions from real incidents.** Keep a fixed set, score it before and after every change, and
    never tune to it without saying so (section 7; L-63).
-10. **Private stays out of the repo.** Private records live outside it and can be used in a session; they can never
-    reach a card, a worker's prompt or a file in the repo (section 9).
+10. **Private stays out of the repo.** Private records live outside it and can be used in a session; they must never
+    reach a card, a worker's prompt or a file in the repo (section 9; `--public` and the leak check enforce this by
+    convention and by scan, not by construction).
 
 ## 4. The record
 
@@ -138,6 +142,8 @@ Score = keyword score x kind weight (x 0.5 if superseded).
 | decision | 1.0 |
 | ask, park | 0.8 |
 
+Any other kind weighs 1.0. `case` and `role` are reserved kinds: no source produced them in the measured week.
+
 The first version had no kind weight and gave newer records a 10 % boost. Within hours the ledger grew by about 40
 work rows, many mentioning "checker" and "builder". The question "can the checker be the builder" stopped returning the
 ruling in its top three: today's work rows outranked it. The direct score fell from 18 to 17 of 20, under its mark.
@@ -171,7 +177,10 @@ Three things the numbers taught:
 
 - **Keyword search cannot find a synonym.** "Quota" and "budget" are different words to it. Three of nine reworded
   misses shared no word at all with their answer. Loosening the match would not help them, and it made a no-answer
-  question return a false hit. Rewording by the asking model lifted the score from 1 to 8.
+  question return a false hit. Rewording lifted the score from 1 to 8. The phrasings were written by a separate
+  session that had not seen the expected answers. Like every session in that project it did have the always-loaded
+  index of note titles in view, so for facts listed there the result is realistic; for ledger rows and rulings, which
+  are not in that index, rewording will help less. The asking session itself was not measured.
 - **The no-answer set must be hard.** With 5 easy no-answer questions the score was 5 of 5. With 5 harder ones added,
   one returned a false hit. That is what led to the `PARTIAL` label.
 - **The pass mark sits on a knife edge.** One new record can flip it. Grow the question set as the memory grows.
@@ -196,15 +205,19 @@ batch and a digest of exactly the candidates being written.
 - A change refused by rule (a note of that name exists) fails for good and is recorded, so a batch always finishes.
 - To undo a change, finish the batch, then propose the opposite change.
 
-This rule was reached the hard way. The gate went through eleven rounds of fresh checks:
+This rule was reached the hard way. The work went through eleven rounds of fresh checks:
 
 | Rounds | What the checks kept finding | What fixed it |
 |---|---|---|
+| 1 | the search side failed: the ledger reader lost the proof pointer on 137 of 606 lines | |
 | 2 to 4 | a yes covered a batch but not which items; two runs at once wrote twice; a reset queue reused ids | the decision names a digest of the exact set; ids are never reused; an operating-system file lock |
-| 6 to 8 | after an interrupted run, a later "no" or "yes except" made the tool say false things | nothing local: each patch opened a narrower fault beside it, and one fix caused the next finding |
-| 8 | (the user ruled: simplify) | the one-path rule above replaced every special case |
-| 9 to 10 | an older interrupted batch undid a newer change; a withdrawn decision left a batch stuck | one batch at a time; a started batch can always finish |
+| 5 | PASS: the gate passed | |
+| 6 to 8 | round 6 passed the ranking rule and failed the gate's new reject command; in rounds 7 and 8 the gate failed: after an interrupted run, a later "no" or "yes except" made the tool say false things | nothing local: each patch opened a narrower fault beside it, and one fix caused the next finding |
+| after round 8 (the user's ruling, not a round) | (the user ruled: simplify) | the one-path rule above replaced every special case |
+| 9 to 10 | the simplified gate failed: an older interrupted batch undid a newer change; a withdrawn decision left a batch stuck | one batch at a time; a started batch can always finish |
 | 11 | PASS: 0 critical, 0 important | first supervised real use: 4 notes, backup compared before and after |
+
+Faults were found in rounds 1, 2, 3, 4, 6, 7, 8, 9 and 10: nine of eleven.
 
 The ruling from round 11 stands: **supervised use, with a person reading the summary, is fine. Unattended use by
 agents is not.** The tool cannot know who typed the yes, so an agent alone could approve its own batch.
@@ -228,8 +241,8 @@ These are the teething problems, with what each one cost. They are the reason fo
 | A selftest ran a writing command against the real notes folder and relied on the code under test to refuse. A checker ran that test against a deliberately broken copy; the broken copy did not refuse, and two fixture notes were written into the real folder. | A test never points at real data. Every test process gets temp folders, always, and the real folder is listed before and after (L-57). |
 | Five check reports quoted a private term as their search pattern. | Never write a private term, not even as a pattern. Read the list by path; print line numbers (L-58). |
 | The maker's own tests passed every round; a fresh checker found a real fault in nine of eleven rounds. | A maker never checks its own work (L-12). Ask the checker to break a copy on purpose and report which breaks the tests miss. |
-| After five rounds of patching one feature, each fix created the next finding. | After the second failed round on the same area, stop patching and propose a simpler rule and what it costs (L-59). |
-| The first private-term scan matched inside a longer word in a third-party asset: 16 false hits. | Match whole words (L-64). |
+| After three rounds of patching one feature (rounds 6 to 8), each fix created the next finding. | After the second failed round on the same area, stop patching and propose a simpler rule and what it costs (L-59). |
+| The first private-term scan (2026-11-23) matched inside a longer word in a third-party asset: 16 false hits, all in that one asset file, and 0 true hits. | Match whole words (L-64). |
 | The score fell when the data grew, with no code change. | Re-run the question set on real data after every milestone, not only after code changes (L-63). |
 | A search rule added to a tool was unused until one line named it in the orchestrator's rules. | A tool nobody is told to use is not used. Put it in the start rules (L-62). |
 
@@ -241,7 +254,8 @@ These are the teething problems, with what each one cost. They are the reason fo
 3. **Capture the user's words by a hook, not by the model.** Then triage each captured message: an ask, a decision, a
    standing statement (goes to a note), or nothing.
 4. **Write 10 questions from your own past losses** before you write any search code. Add 5 that have no answer.
-5. **Build exact lookup, then keyword search over records.** Standard library is enough at a few thousand records.
+5. **Build exact lookup, then keyword search over records.** The standard library was enough at 1,649 records, the
+   largest index measured.
 6. **Label weak matches and return "nothing found" honestly.** Score the no-answer questions as strictly as the others.
 7. **Tell the sessions to use it.** One line in the start rules: search before answering "did I say", and before
    asking the user.
@@ -252,7 +266,7 @@ These are the teething problems, with what each one cost. They are the reason fo
 ## 12. What is not in the kit yet
 
 - **The code.** The readers, the search tool and the gate ran in the origin project. Porting them here with sources,
-  kinds and paths as config is planned, after a week of measured use.
+  kinds and paths as config is planned.
 - **Typed links between records** (same incident, caused by, replaced by) and following them at search time.
 - **A test case per lesson**, so a lesson is promoted when its test passes and retired when the test stops earning
   its place. Without this, unattended promotion of lessons has no defence.
