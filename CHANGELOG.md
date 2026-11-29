@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+Docs only; no code change. Not yet checked; it rides along in the next release (AGENTS.md section 9 rules 1 and 2).
+- **New doc ([DOCS-RAG-1]):** `docs/retrieval.md`: the retrieval design used in the project Wrightcrew was extracted from (records with a source, exact lookup, keyword search, the ranking rule, a gate for memory changes, privacy), with its measurements. A design only; the code is not in the kit yet.
+- **Lessons:** L-57 tests never touch real data; L-58 never write a private term; L-59 simplify after the second failed round; L-60 authority before freshness; L-61 a redaction with no private store is a deletion; L-62 name a tool in the start rules; L-63 a fixed question set, re-run on real data.
+- **README:** What's in the box, Read next and Status name the new doc; lesson range L-01..L-63. `docs/guidance.md`: the memory loop points to it.
+
 ## v0.5.0 (2026-11-11; checked by a fresh Sonnet checker on 2026-11-11, PASS WITH FIXES, fixes in [V0.5-9]; report `Wrightcrew_v05_release_check.md`, a private file not shipped)
 From the independent Fable review of v0.4.0 (2026-11-10). Items 1 to 8; the release check was item 9.
 - **Driver (I1-I3):** a CARD-CONFLICT after committed product changes is `failed`, not `stopped`; a user stop (rc -2) no longer counts toward the builder fail streak (the backstop timeout is rc -3 and still counts); a read-only violation by a review/docs lane now pauses the builders and annotates the parent card.
