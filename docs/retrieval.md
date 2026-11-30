@@ -188,6 +188,48 @@ Three things the numbers taught:
 
 If rewording had scored under 6 of 10, embeddings would have been reconsidered with those numbers. It did not.
 
+### A harder test a week later (2026-11-30), and the lightweight answer
+
+The 8 of 10 above did not survive a stricter test. A separate session wrote 15 new reworded questions without
+seeing the search code or the earlier phrasings. Scored on the origin project's store (about 1,800 records):
+
+| Step | Reworded found (of 15) | Unanswerable still unanswered (of 5) |
+|---|---|---|
+| As asked | 0 | 5 |
+| Three longer rewordings per question (3 to 8 words each) | 5 | 5 |
+| Five short rewordings per question (2 to 3 words each) | 7 | 5 |
+| The same, plus three "also called" phrases stored on each record | 11 | 5 |
+
+Embeddings were the obvious next step. The owner ruled them out: no extra model to download, no server to keep
+running, nothing to install. What was built instead has two halves, and it needs both:
+
+- **The asker rewords short.** When a search finds little or nothing, the tool prints one line on stderr: run it
+  again with five rewordings of 2 to 3 words each. Short phrasings pass the coverage rule; long ones do not.
+- **The record carries other words for itself.** Each record gets three short phrases a newcomer might search by,
+  using words that are not already in its text. They are stored beside the index, outside the repo, and searched
+  like the record's own text.
+
+**Who writes those phrases: the smallest model.** They were written by Claude Haiku, the smallest model of its
+family, from its own general knowledge of how people name things. No embedding model, no vector store and no
+fine-tuning is involved; the search is still plain keyword matching. The model's knowledge of synonyms is used once,
+when a record is stored, and not on every query. Say this plainly to anyone who uses the result: the vocabulary is
+model-written, and a model can name a thing wrongly.
+
+What it cost and what guarded it:
+
+- One pass of the small model per batch of about 200 records (about 100 thousand tokens a batch), once. A query
+  costs nothing extra: the slowest of the test's queries took under 0.2 s.
+- Every phrase went through the gate (section 8): the owner read a random sample, then approved each batch by its
+  digest. 653 records carry phrases; day-to-day task records were left out, because phrases on them made results
+  noisier and slower for no gain.
+- A temp copy of the store was scored before the real one was touched. That caught one regression: generic phrases
+  ("apply review fixes") on two one-off records pushed the right answer of an old direct question out of the top
+  three. Those two lines were dropped. Phrases on narrow, one-off records are the risk to watch.
+- Limits: one question set of 15, written by one session; 4 of 15 are still missed; the rewording prompt was
+  changed once, from long to short, after the first result was seen, which favours the score; the short rewordings in the test
+  were written by a separate small-model session, and whether a working agent follows the stderr line was not
+  measured.
+
 ## 8. The gate for memory changes
 
 Finding is half of it. The other half is what may be written into memory, because a wrong note misleads every later
@@ -287,6 +329,8 @@ Not in the kit yet:
 - **Typed links between records** (same incident, caused by, replaced by) and following them at search time.
 - **A test case per lesson**, so a lesson is promoted when its test passes and retired when the test stops earning
   its place. Without this, unattended promotion of lessons has no defence.
+- **Stored "also called" phrases and the reword line** (section 7, the 2026-11-30 test). The kit's `find` takes
+  several phrasings already; it does not yet store phrases per record or print the reword line.
 - **Unattended memory changes.** Not allowed today (section 8).
 
 Known limits and choices of the read side:
