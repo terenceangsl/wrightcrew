@@ -1,5 +1,6 @@
 # class<TAB>question<TAB>expected ids<TAB>extra phrasings (reworded only). Synthetic.
 # Rows 1-2 need authority before freshness; rows 3-4 need the 60 % rule (their answer is a partial match).
+# The last three reworded rows share no word with their answer; they pass only through aka.tsv (written blind).
 direct	can the checker be the maker	RUL-1
 direct	when do releases ship	RUL-5
 direct	zip export of owl recordings	ASK-3
@@ -15,3 +16,6 @@ none	price of the premium subscription
 none	translate the app into Spanish	
 none	export recordings as mp3	
 none	backup the cloud sync to tape	
+reworded	how much may the AI bill cost	RUL-6	ai bill	chatbot cost	model money	cost cap	ai spend limit
+reworded	which sound format do we keep clips in	RUL-3	sound format	audio type	clip format	lossless audio	saved audio file
+reworded	clock wrong when flying abroad	LS-4	clock wrong	flying abroad hours	daylight saving	wrong hour	travel clock shift

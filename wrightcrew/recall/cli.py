@@ -13,14 +13,22 @@ The config (JSON) names the sources and the files around them; paths are relativ
    "kinds": ["extra kind", ...], "kind_weights": {"kind": 1.5},          optional
    "terms_file": "a path OUTSIDE root",                                 optional: the private-term list for check
    "questions": "questions.tsv",                                        for test
-   "raw": ["glob of raw-words files", ...]}                            optional: the labelled last tier of find
+   "raw": ["glob of raw-words files", ...],                            optional: the labelled last tier of find
+   "aka": "aka.tsv"}                                                    optional: stored phrases, a path INSIDE root
 Records are generated from the sources on every run; there is no index file to keep in step.
+
+aka (the phrase file, relative to root): `id<TAB>phrase, phrase, phrase`; `#` and blank lines are skipped; later lines
+for one id add to earlier ones. A record's phrase words count as its words for matching and scoring; the printed
+snippet is always the record's own text. `check` reports AKA-FORMAT, AKA-NOID (no such record), AKA-MANY (over 3
+phrases), AKA-LONG (a phrase over 6 words) and AKA-PRIV (a phrase on a private or session record while the phrase file
+is one git would publish); the leak scan covers the phrase file.
 
 find: each phrasing is scored on its own and a record keeps its best phrasing. A hit needs 60 % of the phrasing's
 distinct words; fewer than all is PARTIAL, and full hits always rank above partial ones. Score = BM25 x kind weight
 (x 0.5 if superseded); a newer time only breaks an exact tie. With several phrasings a one-word phrasing is skipped
 unless it is an id. With no full hit (and no --public / --no-raw) the raw-words files are searched; each such line is
-labelled `RAW, not a record`.
+labelled `RAW, not a record`. With no full hit and fewer than 5 phrasings used (distinct, after one-word skips), one line on stderr (REWORD_LINE) asks for
+five short rewordings; stdout and the exit code are the same with or without it.
 Output line: [PRIVATE ][PARTIAL ]id | kind | date | src | match N/M | snippet [-> replaced by <id>]
 --public drops private and session records when they are loaded; a dropped replacement prints "replaced (not public)".
 Exit codes: find 0 a full hit, 3 partial hits or raw lines only, 1 nothing found; get 0 found, 1 absent;
@@ -41,6 +49,11 @@ you your""".split())
 KIND_WEIGHT = {"ruling": 1.5, "canon": 1.5, "statement": 1.25, "lesson": 1.25, "decision": 1.0, "ask": 0.8, "park": 0.8}
 PARTIAL_LINE = "partial matches only: treat as not found unless a line clearly answers"
 RAW_LINE = "raw words only, no record: treat as not found unless a line clearly answers"
+REWORD_MIN = 5
+REWORD_LINE = ("recall: little or nothing found in the records. Before you say it is not recorded, run find again with "
+               "five short phrasings, 2 to 3 words each, in other everyday words for the same thing: "
+               'find "<2-3 words>" "<2-3 words>" "<2-3 words>" "<2-3 words>" "<2-3 words>"')
+AKA_MAX, AKA_WORDS = 3, 6
 SHOW_IDS = 20
 STEM_MIN = 3
 ES_AFTER = ("s", "x", "z", "ch", "sh")
@@ -50,7 +63,7 @@ class Refused(Exception):
     pass
 
 
-class Hit(namedtuple("Hit", "rec score matched m exact bm25 kw")):
+class Hit(namedtuple("Hit", "rec score matched m exact bm25 kw aka")):
     @property
     def full(self):
         return self.exact or len(self.matched) >= self.m
@@ -114,6 +127,18 @@ def inside(path, folder):
         return True
 
 
+def under(path, folder):
+    """True only when the resolved path is strictly inside the resolved folder; False when unsure (the opposite of
+    inside(), which guards the terms file and so says True when unsure)."""
+    try:
+        if chr(0) in str(path) or chr(0) in str(folder):
+            return False
+        a, f = os.path.normcase(os.path.realpath(path)), os.path.normcase(os.path.realpath(folder))
+        return a != f and os.path.splitdrive(a)[0] == os.path.splitdrive(f)[0] and os.path.commonpath([a, f]) == f
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def git_top(folder):
     """The work-tree top of the git repo holding folder, or "" when it is not in one."""
     try:
@@ -147,6 +172,11 @@ def load_config(path):
         if any(inside(cfg["terms_file"], g) for g in guards):
             raise Refused("terms_file must be OUTSIDE the root, the config folder and their git repo "
                           "(it holds private terms)")
+    if cfg.get("aka"):
+        p = os.path.expanduser(str(cfg["aka"]))
+        cfg["aka"] = os.path.abspath(p if os.path.isabs(p) else os.path.join(cfg["root"], *p.split("/")))
+        if not under(cfg["aka"], cfg["root"]):
+            raise Refused("aka must be a file INSIDE the root (it is searched like the records)")
     cfg["kinds"] = tuple(KINDS) + tuple(cfg.get("kinds") or ())
     w = dict(KIND_WEIGHT)
     w.update(cfg.get("kind_weights") or {})
@@ -171,6 +201,7 @@ def config_files(cfg):
     """Every file the config names: each source of every reader, the raw globs and the question file."""
     files = [f for s in cfg["sources"] if s.get("path") for f in readers.expand(str(s["path"]), cfg["root"])]
     files += [f for g in (cfg.get("raw") or []) for f in readers.expand(g, cfg["root"])]
+    files += [cfg["aka"]] if cfg.get("aka") else []
     return files + ([cfg["questions"]] if cfg.get("questions") else [])
 
 
@@ -189,14 +220,59 @@ def load_records(cfg, public=False):
     with contextlib.redirect_stderr(io.StringIO()) if public else contextlib.nullcontext():
         for s in cfg["sources"]:
             recs.extend(readers.read_source(s, cfg["root"]))
-    if not public:
-        return recs
-    recs = [r for r in recs if r.get("privacy") == "public"]
-    known = {r["id"].lower() for r in recs}
-    return [dict(r, by="", by_hidden=True) if r.get("by") and r["by"].lower() not in known else r for r in recs]
+        if public:
+            recs = [r for r in recs if r.get("privacy") == "public"]
+            known = {r["id"].lower() for r in recs}
+            recs = [dict(r, by="", by_hidden=True) if r.get("by") and r["by"].lower() not in known else r for r in recs]
+        if cfg.get("aka"):  # after the public filter: a dropped record never gets, or shows, a phrase
+            aka = read_aka(cfg["aka"])
+            if aka is None:
+                print("MISSING: aka", file=sys.stderr)
+            else:
+                recs = [dict(r, aka=[p for p, _ in aka[0].get(r["id"].lower(), [])]) for r in recs]
+    return recs
+
+
+def read_aka(path):
+    """({id lower: [(phrase, line no)]}, [bad line nos]) from the phrase file, or None when it cannot be read.
+    `id<TAB>phrase, phrase, ...`; `#` and blank lines skipped; later lines for one id add to earlier ones."""
+    ls = readers.lines_of(path)
+    if ls is None:
+        return None
+    out, bad = {}, []
+    for n, ln in enumerate(ls, 1):
+        if not ln.strip() or ln.lstrip().startswith("#"):
+            continue
+        rid, tab, rest = ln.partition("\t")
+        phrases = [" ".join(p.split()) for p in rest.split(",") if p.strip()]
+        if not tab or not rid.strip() or not phrases:
+            bad.append(n)
+            continue
+        out.setdefault(rid.strip().lower(), []).extend((p, n) for p in phrases)
+    return out, bad
 
 
 # ---------------------------------------------------------------- ranking
+def used_phrasings(recs, phrasings, warn=False):
+    """[(query words, id words)] of the phrasings a search really uses: a one-word phrasing is skipped when there are
+    several (unless it is an id), an empty one is dropped, and a repeat (the same stems and ids) counts once."""
+    if isinstance(phrasings, str):
+        phrasings = [phrasings]
+    all_ids = {str(r.get("id", "")).lower() for r in recs}
+    plist, seen = [], set()
+    for ph in phrasings:
+        q, ids = query_tokens(ph), id_words(ph) & all_ids
+        if len(phrasings) > 1 and len(q) < 2 and not ids:
+            if warn:
+                print("skipped a one-word phrasing: use 3 to 6 words", file=sys.stderr)
+            continue
+        key = (frozenset(stem(t) for t in q), frozenset(ids))
+        if (q or ids) and key not in seen:
+            seen.add(key)
+            plist.append((q, ids))
+    return plist
+
+
 def rank(recs, phrasings, k=5, kind=None, weights=None, warn=False):
     """[Hit] best first: exact id, then full hits, then partial hits; score order inside each group, newer first on
     an exact tie. Each phrasing is scored on its own; a record keeps its best phrasing."""
@@ -204,21 +280,14 @@ def rank(recs, phrasings, k=5, kind=None, weights=None, warn=False):
         phrasings = [phrasings]
     weights = KIND_WEIGHT if weights is None else weights
     pool = [r for r in recs if not kind or r.get("kind") == kind]
-    all_ids = {str(r.get("id", "")).lower() for r in recs}
-    plist = []
-    for ph in phrasings:
-        q, ids = query_tokens(ph), id_words(ph) & all_ids
-        if len(phrasings) > 1 and len(q) < 2 and not ids:
-            if warn:
-                print("skipped a one-word phrasing: use 3 to 6 words", file=sys.stderr)
-            continue
-        if q or ids:
-            plist.append((q, ids))
+    plist = used_phrasings(recs, phrasings, warn)
     if not plist or not pool:
         return []
-    docs = [Counter(stem(t) for t in tokens(r.get("text", "")) + tokens(str(r.get("id", "")))  # the whole id, and
-                    + tokens(re.sub(r"[-_:#]", " ", str(r.get("id", "")))))                  # its parts
-            for r in pool]
+    own = [Counter(stem(t) for t in tokens(r.get("text", "")) + tokens(str(r.get("id", "")))  # the whole id, and
+                   + tokens(re.sub(r"[-_:#]", " ", str(r.get("id", "")))))                  # its parts
+           for r in pool]
+    docs = [o + Counter(stem(t) for p in (r.get("aka") or []) for t in tokens(p)) if r.get("aka") else o
+            for r, o in zip(pool, own)]  # stored phrases count as the record's words
     n = len(docs)
     avg = (sum(sum(d.values()) for d in docs) / n) or 1.0
     best = {}
@@ -236,7 +305,7 @@ def rank(recs, phrasings, k=5, kind=None, weights=None, warn=False):
             bm = sum(idf[t] * d[sq[t]] * (K1 + 1) / (d[sq[t]] + K1 * (1 - B + B * dl / avg)) for t in matched)
             kw = weights.get(r.get("kind"), 1.0)
             s = bm * kw * (0.5 if r.get("status") == "superseded" else 1.0)
-            h = Hit(r, s, matched, len(q), exact, bm, kw)
+            h = Hit(r, s, matched, len(q), exact, bm, kw, sum(1 for t in matched if not own[j][sq[t]]))
             old = best.get(j)
             if old is None or (h.exact, h.full, h.score) > (old.exact, old.full, old.score):
                 best[j] = h
@@ -271,6 +340,8 @@ def hit_line(h, why=False):
     if why:
         out += " | score %.6f = bm25 %.6f * kind %g%s" % (
             h.score, h.bm25, h.kw, " * superseded 0.5" if h.rec.get("status") == "superseded" else "")
+        if h.aka:  # how many matched words came only from the record's stored phrases
+            out += " | aka %d" % h.aka
     return out
 
 
@@ -336,15 +407,19 @@ def cmd_find(a, cfg, recs):
     lines = [hit_line(h, a.why) for h in hits]
     raw = [] if (full or a.public or a.no_raw) else raw_tier(cfg, a.words)
     lines += raw
+    if full:
+        print("\n".join(cut(lines, a.budget)))
+        return 0
     if not lines:
         print("nothing found")
-        return 1
-    if not full:
+        rc = 1
+    else:
         tail = PARTIAL_LINE if hits else RAW_LINE
         print("\n".join(cut(lines, a.budget - len(tail.encode("utf-8")) - 1) + [tail]))
-        return 3
-    print("\n".join(cut(lines, a.budget)))
-    return 0
+        rc = 3
+    if len(used_phrasings(recs, a.words)) < REWORD_MIN:  # phrasings really used; weak result only (rc 1 or 3)
+        print(REWORD_LINE, file=sys.stderr)
+    return rc
 
 
 def scan_files(root):
@@ -389,6 +464,10 @@ def leak_scan(cfg):
         return ["leak scan: the terms file cannot be read: check not passed"], False
     pats = [(n, word_re(t)) for n, t in terms]
     out, files, hits, unread, binary = [], scan_files(cfg["root"]), 0, 0, 0
+    if cfg.get("aka") and os.path.exists(cfg["aka"]):  # the phrase file is scanned even when git ignores it
+        seen = {os.path.normcase(os.path.realpath(f)) for f in files}
+        if os.path.normcase(os.path.realpath(cfg["aka"])) not in seen:
+            files.append(cfg["aka"])
     for f in files:
         name = readers.rel(f, cfg["root"])
         try:
@@ -413,15 +492,59 @@ def leak_scan(cfg):
     return out, hits == 0 and unread == 0
 
 
+def published(path):
+    """True when git would publish the file: it is in a git work tree and not git-ignored (tracked files never are).
+    None when it is in no git work tree. An error counts as published (refuse when unsure)."""
+    top = git_top(os.path.dirname(os.path.abspath(path)))
+    if not top:
+        return None
+    try:
+        r = subprocess.run(["git", "-C", top, "check-ignore", "-q", "--", os.path.abspath(path)],
+                           capture_output=True, timeout=60)
+        return r.returncode != 0
+    except (OSError, subprocess.SubprocessError):
+        return True
+
+
+def aka_check(cfg, recs):
+    """(lines, ok) for the phrase file: one named line with a count per rule. AKA-PRIV prints line numbers only."""
+    name = readers.rel(cfg["aka"], cfg["root"])
+    got = read_aka(cfg["aka"])
+    if got is None:
+        return ["aka: %s cannot be read: check not passed" % name], False
+    aka, bad = got
+    ids = {r["id"].lower(): r["id"] for r in recs if isinstance(r, dict) and r.get("id")}
+    hidden = {r["id"].lower() for r in recs if isinstance(r, dict) and r.get("id") and r.get("privacy") != "public"}
+    show = lambda k: ids.get(k) or k  # noqa: E731  the record's spelling of the id
+    noid = sorted(show(k) for k in aka if k not in ids)
+    many = sorted(show(k) for k, v in aka.items() if len(v) > AKA_MAX)
+    long_ = sorted({show(k) for k, v in aka.items() for p, _ in v if len(p.split()) > AKA_WORDS})
+    pub = published(cfg["aka"])
+    priv = sorted({n for k, v in aka.items() if k in hidden for _, n in v}) if pub else []
+    groups = [("AKA-FORMAT", ["line %d" % n for n in bad], "lines"), ("AKA-NOID", noid, "ids"),
+              ("AKA-MANY", many, "ids"), ("AKA-LONG", long_, "ids"), ("AKA-PRIV", ["line %d" % n for n in priv], "lines")]
+    out = ["aka: %d phrase(s) on %d id(s) in %s" % (sum(len(v) for v in aka.values()), len(aka), name)]
+    for code, items, label in groups:
+        more = " +%d more" % (len(items) - SHOW_IDS) if len(items) > SHOW_IDS else ""
+        note = " (the phrase file is in no git work tree: not judged)" if code == "AKA-PRIV" and pub is None else ""
+        out.append("%s: %d%s%s" % (code, len(items), ("  %s: " % label + ", ".join(items[:SHOW_IDS]) + more)
+                                   if items else "", note))
+    return out, not any(items for _, items, _ in groups)
+
+
 def cmd_check(a, cfg, recs):
     codes = check_all(recs, cfg["root"], cfg["kinds"])
     out = ["records: %d" % len(recs)]
     for c, ids in codes.items():
         more = " +%d more" % (len(ids) - SHOW_IDS) if len(ids) > SHOW_IDS else ""
         out.append("%s: %d%s" % (c, len(ids), ("  ids: " + ", ".join(ids[:SHOW_IDS]) + more) if ids else ""))
+    aka_ok = True
+    if cfg.get("aka"):
+        aka_lines, aka_ok = aka_check(cfg, recs)
+        out += aka_lines
     leaks, ok = leak_scan(cfg)
     out += leaks
-    bad = any(codes.values()) or not ok or not recs
+    bad = any(codes.values()) or not ok or not recs or not aka_ok
     out.append("check: " + ("FAIL" if bad else "PASS"))
     print("\n".join(out))
     return 1 if bad else 0
@@ -454,23 +577,27 @@ def cmd_test(a, cfg, recs):
         rows = read_questions(cfg["questions"])
     except OSError as e:
         raise Refused("the question file cannot be read (%s)" % e.__class__.__name__)
-    score, total, out, slow = Counter(), Counter(), [], 0.0
+    score, total, out, slow, by_aka = Counter(), Counter(), [], 0.0, 0
+    plain = [dict(r, aka=[]) for r in recs] if any(r.get("aka") for r in recs) else None  # the same, no phrases
     for n, cls, q, want, extra in rows:
         t0 = time.perf_counter()
-        hits = rank(recs, [q] + (extra if cls == "reworded" else []), k=3, weights=cfg["kind_weights"])
+        phr = [q] + (extra if cls == "reworded" else [])
+        hits = rank(recs, phr, k=3, weights=cfg["kind_weights"])
         slow = max(slow, time.perf_counter() - t0)
         if cls == "none":
             ok = not any(h.full for h in hits)
         else:
             ok = any(h.rec["id"].lower() in want for h in hits)
+        if ok and cls == "reworded" and plain is not None:  # found only thanks to a stored phrase?
+            by_aka += not any(h.rec["id"].lower() in want for h in rank(plain, phr, k=3, weights=cfg["kind_weights"]))
         total[cls] += 1
         score[cls] += ok
         out.append("%s | line %d | %s" % ("ok" if ok else "MISS", n, cls))
     ans, ans_total = score["direct"] + score["reworded"], total["direct"] + total["reworded"]
     passed = ans >= math.ceil(0.9 * ans_total - 1e-9) and score["none"] == total["none"]
-    out.append("direct %d/%d, reworded %d/%d, none %d/%d, records %d, slowest %.3f s: %s" % (
-        score["direct"], total["direct"], score["reworded"], total["reworded"], score["none"], total["none"],
-        len(recs), slow, "PASS" if passed else "FAIL"))
+    out.append("direct %d/%d, reworded %d/%d, none %d/%d, reworded only by a phrase %d, records %d, slowest %.3f s: %s"
+               % (score["direct"], total["direct"], score["reworded"], total["reworded"], score["none"],
+                  total["none"], by_aka, len(recs), slow, "PASS" if passed else "FAIL"))
     print("\n".join(out))
     return 0 if passed else 1
 

@@ -1,0 +1,6 @@
+# Stored "also called" phrases (synthetic): id<TAB>phrase, phrase, phrase. At most 3 phrases, at most 6 words each,
+# everyday words the record does not use. Public records only: this file is published with the repo.
+# Written blind by a small model (Claude Haiku) from the record texts only, never the questions; used as is.
+RB-encoded-powershell	hidden base64 script, obfuscated code running, suspicious quiet script launch
+RB-phish-report	staff flagged a scam, fake login message, phishing mail complaint
+RB-new-admin	privileged access granted unexpectedly, someone gained full rights, unexpected elevated permissions

@@ -48,7 +48,10 @@ records are put in front of the model before it answers. The middle step is the 
 What this design is, in common terms:
 
 - **A keyword core.** Exact lookup by id, then ranked keyword search (BM25) over a small set of curated records.
-- **Agentic rewording.** The asking model tries up to three phrasings before it says "not found".
+- **Agentic rewording.** On a weak result the asking model tries again with five short phrasings (2 to 3 words
+  each) before it says "not found"; the tool prints one line on stderr asking for them (section 7).
+- **Stored "also called" phrases.** Each record may carry up to three everyday phrases a newcomer might search by;
+  they are searched like the record's own words (section 7).
 - **Corrective labelling.** A weak match is labelled as weak, and "nothing found" is a correct answer.
 - **Modular.** Readers, index, search and the approval step are separate files; adding a source is one small
   reader plus one line of config.
@@ -118,9 +121,10 @@ Not indexed: code, worker logs, the whole hand-off log. Retrieval must not recre
 | `get <id>` | exact lookup; prints the record and what replaced it; fails if absent |
 | `find "<3 to 6 words>" ["<phrasing 2>" ...]` | ranked search; each line is `id \| kind \| date \| src \| match N/M \| snippet` |
 | `find ... --public` | drops private and session records; the only form allowed in a card or a worker's prompt |
-| `find ... --why` | adds how the score was calculated |
-| `check` | the record checks of section 4, plus a private-term leak scan |
-| `test` | runs the fixed question set and prints the score |
+| `find ... --why` | adds how the score was calculated, and `aka N` when N matched words came only from stored phrases |
+| `find` on a weak result | one line on stderr: little or nothing found in the records; run `find` again with five short phrasings (2 to 3 words each, other everyday words) |
+| `check` | the record checks of section 4, the phrase-file checks (`AKA-*`), plus a private-term leak scan |
+| `test` | runs the fixed question set and prints the score, with how many reworded rows were found only by a stored phrase |
 
 Behaviour that matters:
 
@@ -131,6 +135,10 @@ Behaviour that matters:
 - With no full hit, the tool searches the user's raw words and labels every line `RAW, not a record`.
 - With several phrasings, a one-word phrasing is skipped unless it is an id. Otherwise one common word would turn
   every weak match into a full one.
+- With no full hit and fewer than five phrasings, one line on stderr asks for five short rewordings. Stdout and the
+  exit code are the same with or without it; a refused run (exit 2) never prints it.
+- A record's stored phrases count as its words for matching and scoring; the printed snippet is always the record's
+  own text.
 
 ## 6. The ranking rule, and the day it was needed
 
@@ -318,8 +326,17 @@ These are the teething problems, with what each one cost. They are the reason fo
 (section 4), four readers chosen by config, and `get`, `find`, `check` and `test` with the exit codes, the 60 % rule,
 `PARTIAL` and the ranking rule of sections 5 and 6. Sources, id patterns, kinds, privacy, the private-term list and
 the question set are config; no path or id of the origin project is in the code. Standard library only. Two
-synthetic example profiles show it on a crew's own files and on alert triage. It has not yet been run on a real
+synthetic example profiles show it on a crew's own files and on alert-triage. It has not yet been run on a real
 project's data in this form.
+
+**Also in the kit (unreleased, [RECALL-PORT-2]): stored phrases and the reword line** (section 7, the 2026-11-30
+test). An optional phrase file (config key `aka`) gives records up to three "also called" phrases that are searched
+like their own words; `find` prints the reword line on a weak result; `check` checks the phrase file; `test` counts
+the reworded rows found only by a phrase. In each example, three reworded questions share no word with their answer:
+both examples fail `test` without their phrase file and pass with it. The example phrases were written blind by
+a small model (Claude Haiku) from the record texts only and used as is; the questions and their phrasings were
+written by the maker, who had seen the records. The kit does not write the phrases: a model
+or a person writes the file, and a person reads its diff (section 13).
 
 Not in the kit yet:
 
@@ -329,8 +346,6 @@ Not in the kit yet:
 - **Typed links between records** (same incident, caused by, replaced by) and following them at search time.
 - **A test case per lesson**, so a lesson is promoted when its test passes and retired when the test stops earning
   its place. Without this, unattended promotion of lessons has no defence.
-- **Stored "also called" phrases and the reword line** (section 7, the 2026-11-30 test). The kit's `find` takes
-  several phrasings already; it does not yet store phrases per record or print the reword line.
 - **Unattended memory changes.** Not allowed today (section 8).
 
 Known limits and choices of the read side:
@@ -378,8 +393,15 @@ Known limits and choices of the read side:
    records.
 3. Put the private-term list (`terms_file`) outside the repo. The tool refuses one inside `root`, the config folder or
    their git repo, and at start-up, before reading, refuses (exit 2) any file the config names (a source, `raw`,
-   `questions`) or a record's `src` names for `check` that is the same file.
-4. Run, from the kit folder:
+   `questions`, `aka`) or a record's `src` names for `check` that is the same file.
+4. Optionally, add a phrase file (`"aka": "aka.tsv"`, relative to `root`; a file outside `root` is refused, exit 2):
+   one line per record, `id<TAB>phrase, phrase, phrase`; `#` and blank lines are skipped and later lines for one id
+   add to earlier ones. `check` fails on a line with no tab (`AKA-FORMAT`), an id no record has (`AKA-NOID`), more
+   than three phrases for one id (`AKA-MANY`), a phrase over six words (`AKA-LONG`), and a phrase on a private or
+   session record while git would publish the file, that is, it sits in a git work tree and is not git-ignored
+   (`AKA-PRIV`, printed by line number only; outside git it is not judged). The leak scan reads the phrase file even
+   when git ignores it. Writing the phrases is below.
+5. Run, from the kit folder:
 
 ```
 python -m wrightcrew.recall.cli --config "path/to/config.json" check
@@ -388,8 +410,32 @@ python -m wrightcrew.recall.cli --config "path/to/config.json" find "three to si
 python -m wrightcrew.recall.cli --config "path/to/config.json" get RUL-5
 ```
 
-5. Put one line in your start rules (section 11.7): search with `find` before answering "did I say", and give cards
-   and workers `find --public` output only.
+6. Put one line in your start rules (section 11.7): search with `find` before answering "did I say", and give cards
+   and workers `find --public` output only. When `find` finds little or nothing it prints one line on stderr:
+
+```
+recall: little or nothing found in the records. Before you say it is not recorded, run find again with five short phrasings, 2 to 3 words each, in other everyday words for the same thing: find "<2-3 words>" "<2-3 words>" "<2-3 words>" "<2-3 words>" "<2-3 words>"
+```
+
+   It is printed when there is no full hit (partial hits, raw-words lines only, or nothing) and fewer than five
+   phrasings were used (distinct ones, after one-word phrasings are skipped); never after a full hit or a
+   refused run. The asker follows it; the tool never rewords.
+
+### Writing the phrases
+
+The kit does not write phrases; a small model does it once per record, when the record is stored (section 7). A
+prompt to start from (the prompt used in section 7 is not quoted there, so this one is unmeasured):
+
+> For each record below, write three short phrases a newcomer might type to find it: at most six words each,
+> everyday words, and words the record does not already use. One line per record: `id<TAB>phrase, phrase, phrase`.
+
+- The writer sees the records only, never the test questions; otherwise `test` measures the writer's memory.
+- A person reads the phrase file's diff before it is committed, as for any memory change (section 8). The words are
+  model-written, and a model can name a thing wrongly.
+- Leave phrases off one-off task lines. In section 7, generic phrases on two one-off records pushed the right answer
+  of an old direct question out of the top three.
+- Re-run `test` with and without the phrase file: the score line says how many reworded rows were found only by a
+  phrase, and the no-answer count must not drop.
 
 ## Limits of this page
 

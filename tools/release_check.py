@@ -1,7 +1,7 @@
 """Release check: AGENTS.md section 9 rule 5, automated (L-54: a number nobody re-measures goes stale).
 
-  python tools/release_check.py                  # runs the three test files, then compares everything below
-  python tools/release_check.py --counts smoke=37,run_lane=6,lane_summary=5   # skip the runs; use these case totals
+  python tools/release_check.py                  # runs the four test files, then compares everything below
+  python tools/release_check.py --counts smoke=37,run_lane=6,lane_summary=5,recall=45   # skip the runs; use these case totals
   python tools/release_check.py --expect-tag     # after releasing: the tag for the CHANGELOG version must exist
   python tools/release_check.py --root DIR       # check another copy of the repo
 
@@ -10,7 +10,8 @@ It compares, and prints one PASS / FAIL / INFO line for each:
                if the CHANGELOG starts with an "Unreleased" heading, the README Status says "Unreleased" too (and the reverse)
   2. lessons   every `L-01..L-NN` in README equals the last lesson id in docs/lessons.md; the ids run 1..NN without a gap
   3. tests     the README "**Tested.**" line, written exactly as
-                 `tests/smoke_test.py`: N cases; `tests/test_run_lane.py`: N cases; `tests/test_lane_summary.py`: N cases
+                 `tests/smoke_test.py`: N cases; `tests/test_run_lane.py`: N cases; `tests/test_lane_summary.py`: N cases;
+                 `tests/test_recall.py`: N cases
                equals the real totals (ok + FAIL + SKIP) from running the files, and no test FAILs
   4. tag       the tag of the newest numbered CHANGELOG version, when it exists, is annotated (`--expect-tag`: it must exist)
   5. subjects  every commit since the newest tag starts with `[CARD-ID] ` (rule 9.6)
@@ -19,7 +20,8 @@ Exit code 0 only if nothing FAILs. Needs Python 3.9+ and git; stdlib only.
 import argparse, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TESTS = [("smoke", "tests/smoke_test.py"), ("run_lane", "tests/test_run_lane.py"), ("lane_summary", "tests/test_lane_summary.py")]
+TESTS = [("smoke", "tests/smoke_test.py"), ("run_lane", "tests/test_run_lane.py"), ("lane_summary", "tests/test_lane_summary.py"),
+         ("recall", "tests/test_recall.py")]
 SUBJECT_RE = re.compile(r"^\[[A-Za-z0-9][A-Za-z0-9._-]*\] ")
 results = []
 
@@ -66,7 +68,7 @@ def run_suite(root, rel):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Wrightcrew release check")
     ap.add_argument("--root", default=os.path.dirname(HERE))
-    ap.add_argument("--counts", help="skip the test runs: smoke=N,run_lane=N,lane_summary=N (total cases each)")
+    ap.add_argument("--counts", help="skip the test runs: smoke=N,run_lane=N,lane_summary=N,recall=N (total cases each)")
     ap.add_argument("--expect-tag", action="store_true")
     a = ap.parse_args(argv)
     results.clear()

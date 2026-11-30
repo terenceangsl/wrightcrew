@@ -2,7 +2,7 @@
 
 Every reader is called as reader(files, src_cfg, root) and returns a list of records (record.make). A reader reads
 only, never raises on bad input, and skips a file it cannot read with one stderr line `SKIPPED: <path>`.
-Bytes are decoded as UTF-8 with errors="replace"; CR is stripped.
+Bytes are decoded as UTF-8 with errors="replace" (a leading byte-order mark is dropped); CR is stripped.
 
 Options every reader understands (in the source's config entry):
   kind        the kind given to every record (default "statement")
@@ -40,7 +40,7 @@ def lines_of(path):
     """List of lines (no CR), or None when the file cannot be read."""
     try:
         with open(path, "rb") as fh:
-            t = fh.read().decode("utf-8", errors="replace")
+            t = fh.read().decode("utf-8-sig", errors="replace")  # a leading BOM is not part of the first line
     except OSError:
         return None
     return t.replace("\r\n", "\n").replace("\r", "\n").split("\n")

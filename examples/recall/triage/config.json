@@ -40,5 +40,6 @@
       "privacy": "public"
     }
   ],
-  "questions": "questions.tsv"
+  "questions": "questions.tsv",
+  "aka": "aka.tsv"
 }

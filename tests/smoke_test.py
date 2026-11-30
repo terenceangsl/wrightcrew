@@ -559,9 +559,9 @@ def t_release_check():   # I10: the release check passes on consistent files and
         shutil.copy(os.path.join(kit, "README.md"), d); shutil.copy(os.path.join(kit, "CHANGELOG.md"), d)
         shutil.copy(os.path.join(kit, "docs", "lessons.md"), os.path.join(d, "docs"))
         readme = open(os.path.join(d, "README.md"), encoding="utf-8").read()
-        m = re.search(r"`tests/smoke_test.py`: (\d+) cases; `tests/test_run_lane.py`: (\d+) cases; `tests/test_lane_summary.py`: (\d+) cases", readme)
+        m = re.search(r"`tests/smoke_test.py`: (\d+) cases; `tests/test_run_lane.py`: (\d+) cases; `tests/test_lane_summary.py`: (\d+) cases; `tests/test_recall.py`: (\d+) cases", readme)
         assert m, "README **Tested.** line is not in the documented format"
-        counts = f"smoke={m.group(1)},run_lane={m.group(2)},lane_summary={m.group(3)}"
+        counts = f"smoke={m.group(1)},run_lane={m.group(2)},lane_summary={m.group(3)},recall={m.group(4)}"
         tool = os.path.join(kit, "tools", "release_check.py")
         def run(): return sh([sys.executable, tool, "--root", d, "--counts", counts], d)
         r = run(); assert r.returncode == 0 and "RELEASE CHECK: PASS" in r.stdout, f"consistent copy failed: {r.stdout!r}"

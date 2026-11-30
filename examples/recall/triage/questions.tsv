@@ -1,5 +1,6 @@
 # class<TAB>question<TAB>expected ids<TAB>extra phrasings (reworded only). Synthetic.
 # Rows 1-2 need authority before freshness; rows 3-4 need the 60 % rule (their answer is a partial match).
+# The last three reworded rows share no word with their answer; they pass only through aka.tsv (written blind).
 direct	what to do for an impossible travel alert	RB-impossible-travel
 direct	encoded powershell alert	RB-encoded-powershell
 direct	ws-0412 stager isolated sandbox	CASE-102
@@ -15,3 +16,6 @@ none	usb drive inserted on a kiosk
 none	dns tunnelling to a rare domain	
 none	impossible travel for printer firmware	
 none	verdict for host ws-9999	
+reworded	garbled shell text on a workstation	RB-encoded-powershell	garbled shell	obfuscated command shell	base64 code	hidden terminal input	shell text workstation
+reworded	staff forwarded a dodgy message	RB-phish-report	dodgy message	fake mail scam	phishing attempt	forwarded inbox message	scam message
+reworded	user suddenly got superuser powers	RB-new-admin	superuser powers	raised privileges	extra rights	new access granted	elevated access

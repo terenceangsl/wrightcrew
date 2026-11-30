@@ -10,5 +10,6 @@
      "privacy": "public"}
   ],
   "questions": "questions.tsv",
-  "raw": ["raw_words.txt"]
+  "raw": ["raw_words.txt"],
+  "aka": "aka.tsv"
 }

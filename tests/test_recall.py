@@ -270,7 +270,7 @@ def t_example_profiles_score():
                            capture_output=True, text=True, timeout=120)
         last = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr
         assert r.returncode == 0 and last.endswith("PASS"), (name, r.returncode, last)
-        assert "none 5/5" in last and sum(int(x.split("/")[1]) for x in last.split(", ")[:2] if "/" in x) == 10, last
+        assert "none 5/5" in last and sum(int(x.split("/")[1]) for x in last.split(", ")[:2] if "/" in x) == 13, last
         rc, out, _ = run(["--config", cfgp, "check"])
         assert rc == 0 and "check: PASS" in out, (name, out)
 
@@ -604,6 +604,216 @@ def t_n6_dead_src_with_at_sign():
         assert not record.dead_src("abcd1234@2026-05-01 14:02", d)
 
 
+# ---------------------------------------------------------------- RECALL-PORT-2: stored phrases and the reword line
+def aka_profile(d, aka_text=None, extra=None):
+    """The small profile, plus a phrase file `p/aka.tsv` when aka_text is given."""
+    if aka_text is None:
+        return profile(d, extra)
+    write(d, "p/aka.tsv", aka_text)
+    return profile(d, dict({"aka": "aka.tsv"}, **(extra or {})))
+
+
+def t_aka_absent_is_old_behaviour():
+    with tempfile.TemporaryDirectory() as d:
+        c = profile(d)
+        assert all("aka" not in r for r in cli.load_records(cli.load_config(c))), "no aka key must add no field"
+        rc, out, err = run(["--config", c, "check"])
+        assert rc == 0 and "aka" not in out.lower() and "aka" not in err.lower(), (rc, out, err)
+        argvs = (["find", "lanterns trimmed paraffin", "--why"], ["find", "lanterns trimmed lemon", "--no-raw"],
+                 ["find", "submarine periscope polish"], ["get", "K-1"], ["test"])
+        write(d, "p/q.tsv", "direct\tlantern trimming paraffin\tK-1\nnone\tsubmarine periscope\t\n")
+        before = [run(["--config", c] + a) for a in argvs]
+        assert "| aka" not in before[0][1], before[0]
+        c2 = aka_profile(d, "# only a comment\n\n")  # a key with no phrases changes no result
+        after = [run(["--config", c2] + a) for a in argvs]
+        assert after[:4] == before[:4], (after, before)
+        strip = lambda r: (r[0], r[1].rsplit("slowest", 1)[0])  # noqa: E731  the timing differs run to run
+        assert strip(after[4]) == strip(before[4]), (after[4], before[4])
+
+
+def t_aka_words_match_and_score():
+    with tempfile.TemporaryDirectory() as d:
+        c = aka_profile(d, "K-1\tlamp wick care, oil lamp upkeep\nk-1\tlantern maintenance\nnote:tea\thot drink heat\n")
+        recs = {r["id"]: r for r in cli.load_records(cli.load_config(c))}
+        assert recs["K-1"]["aka"] == ["lamp wick care", "oil lamp upkeep", "lantern maintenance"], recs["K-1"]
+        assert recs["K-1"]["text"] == "Lanterns are trimmed every month with plain paraffin.", "text must not change"
+        rc, out, _ = run(["--config", c, "find", "lamp wick care", "--why"])
+        assert rc == 0 and out.startswith("K-1 | ruling") and "match 3/3" in out and out.rstrip().endswith("| aka 3"), out
+        assert "wick" not in out.split("| score")[0] and "Lanterns are trimmed" in out, "the snippet showed a phrase"
+        rc, out, _ = run(["--config", c, "find", "lanterns wick", "--why"])  # one own word, one phrase word
+        assert rc == 0 and out.rstrip().endswith("| aka 1"), out
+        rc, out, _ = run(["--config", c, "find", "lanterns trimmed paraffin", "--why"])
+        assert rc == 0 and "| aka" not in out, "a hit that needed no phrase word must not say aka"
+        rc, out, _ = run(["--config", c, "find", "hot drink heat", "--no-raw"])
+        assert rc == 0 and out.startswith("note:tea") and "Green tea brews" in out and "drink" not in out, out
+        bare = cli.rank([rec("Z-1", "decision", "alpha beta")], "alpha beta gamma")
+        with_aka = cli.rank([dict(rec("Z-1", "decision", "alpha beta"), aka=["gamma delta"])], "alpha beta gamma")
+        assert not bare[0].full and with_aka[0].full and with_aka[0].aka == 1, (bare, with_aka)
+        assert with_aka[0].bm25 != bare[0].bm25, "phrase words must count in BM25 (length and match)"
+
+
+def t_aka_check_rules():
+    with tempfile.TemporaryDirectory() as d:
+        c = aka_profile(d, "# phrases\nK-1\tlamp wick care, oil lamp upkeep\nK-1\tlantern maintenance, wick trim\n"
+                           "NOPE-9\tghost record words\nnote:tea\tone two three four five six seven\nno tab here\n")
+        rc, out, _ = run(["--config", c, "check"])
+        assert rc == 1 and "check: FAIL" in out, (rc, out)
+        for want in ("aka: 6 phrase(s) on 3 id(s) in aka.tsv", "AKA-FORMAT: 1  lines: line 6", "AKA-NOID: 1  ids: nope-9",
+                     "AKA-MANY: 1  ids: K-1", "AKA-LONG: 1  ids: note:tea"):
+            assert want in out.splitlines(), (want, out)
+        c = aka_profile(d, "K-1\tlamp wick care, oil lamp upkeep, lantern maintenance\nnote:tea\tone two three four five six\n")
+        rc, out, _ = run(["--config", c, "check"])
+        assert rc == 0 and "AKA-MANY: 0" in out and "AKA-LONG: 0" in out and "check: PASS" in out, (rc, out)
+        os.remove(os.path.join(d, "p", "aka.tsv"))
+        rc, out, err = run(["--config", c, "check"])
+        assert rc == 1 and "aka: aka.tsv cannot be read: check not passed" in out and "MISSING: aka" in err, (rc, out, err)
+
+
+def t_aka_outside_root_refused():
+    with tempfile.TemporaryDirectory() as d:
+        write(d, "elsewhere/aka.tsv", "K-1\tlamp wick care\n")
+        for spelled in ("../elsewhere/aka.tsv", os.path.join(d, "elsewhere", "aka.tsv"), "."):
+            c = profile(d, {"aka": spelled})
+            for argv in (["find", "lamp wick care"], ["check"], ["get", "K-1"]):
+                rc, out, err = run(["--config", c] + argv)
+                assert rc == 2 and "INSIDE the root" in err and out == "", (spelled, argv, rc, out, err)
+                assert cli.REWORD_LINE not in err, "a refused run never prints the reword line"
+
+
+def t_aka_private_term_refused():
+    with tempfile.TemporaryDirectory() as d:
+        write(d, "outside/terms.txt", "# list\n" + TERM + "\n")
+        c = aka_profile(d, "K-1\tlamp wick care\nW-1\t%s lamp oil\n" % TERM, {"terms_file": "../outside/terms.txt"})
+        rc, out, _ = run(["--config", c, "check"])
+        assert rc == 1 and "LEAK: aka.tsv:2 term #2" in out and TERM not in out, (rc, out)
+        if subprocess.run(["git", "init", "-q", os.path.join(d, "p")], capture_output=True, timeout=60).returncode == 0:
+            write(d, "p/.gitignore", "aka.tsv\n")  # git ignores it; the leak scan still reads it
+            rc, out, _ = run(["--config", c, "check"])
+            assert rc == 1 and "LEAK: aka.tsv:2 term #2" in out and TERM not in out, ("ignored", rc, out)
+        else:
+            print("SKIP aka leak scan of a git-ignored phrase file (no git)")
+    with tempfile.TemporaryDirectory() as d:
+        terms = write(d, "outside/terms.txt", TERM + " lamp oil\n")
+        c = profile(d, {"terms_file": "../outside/terms.txt", "aka": "aka.tsv"})
+        try:
+            os.link(terms, os.path.join(d, "p", "aka.tsv"))
+        except (OSError, AttributeError, NotImplementedError):
+            print("SKIP aka as a hard link to the terms file (no hard links here)")
+            return
+        for argv in (["find", TERM + " lamp oil"], ["check"], ["test"]):
+            rc, out, err = run(["--config", c] + argv)
+            assert rc == 2 and "terms file" in err and TERM not in out + err, (argv, rc, out, err)
+
+
+def t_aka_priv_when_published():
+    with tempfile.TemporaryDirectory() as d:
+        c = aka_profile(d, "K-1\tlamp wick care\nnote:secret\tspare door key spot\nnote:tea\thot drink heat\n")
+        top = cli.git_top(os.path.join(d, "p"))
+        if top:
+            print("SKIP AKA-PRIV outside git (the temp folder is inside a git work tree)")
+        else:
+            rc, out, _ = run(["--config", c, "check"])
+            assert rc == 0 and "AKA-PRIV: 0 (the phrase file is in no git work tree: not judged)" in out, (rc, out)
+        if subprocess.run(["git", "init", "-q", os.path.join(d, "p")], capture_output=True, timeout=60).returncode != 0:
+            print("SKIP AKA-PRIV in a git work tree (no git)")
+            return
+        rc, out, _ = run(["--config", c, "check"])
+        assert rc == 1 and "AKA-PRIV: 2  lines: line 2, line 3" in out.splitlines() and "secret" not in out, (rc, out)
+        write(d, "p/.gitignore", "aka.tsv\n")
+        rc, out, _ = run(["--config", c, "check"])
+        assert rc == 0 and "AKA-PRIV: 0" in out.splitlines(), ("ignored = not published", rc, out)
+        rc, out, _ = run(["--config", c, "find", "spare door key", "--public"])  # a dropped record shows no phrase
+        assert rc == 1 and "secret" not in out and "door" not in out, (rc, out)
+
+
+def t_reword_line():
+    line = cli.REWORD_LINE
+    assert '"word word"' not in line and line.count('"<2-3 words>"') == 5, line
+    assert "little or nothing found in the records" in line and "five" in line and "2 to 3 words" in line, line
+    with tempfile.TemporaryDirectory() as d:
+        c = profile(d)
+        for argv, want_rc in ((["find", "submarine periscope polish"], 1), (["find", "lanterns trimmed lemon", "--no-raw"], 3),
+                              (["find", "toaster crumbs tray"], 3), (["find", "toaster crumbs tray", "--public"], 1)):
+            rc, out, err = run(["--config", c] + argv)
+            assert rc == want_rc and err.count(line) == 1 and line not in out, (argv, rc, out, err)
+            assert out.rstrip().split("\n")[-1] in ("nothing found", cli.PARTIAL_LINE, cli.RAW_LINE), out
+        rc, out, err = run(["--config", c, "find", "lanterns trimmed paraffin"])
+        assert rc == 0 and line not in err, "a full hit never prints it"
+        five = ["submarine periscope", "deep sea boat", "ocean dive gear", "hull rust paint", "sonar ping noise"]
+        rc, out, err = run(["--config", c, "find"] + five)
+        assert rc == 1 and line not in err, "five phrasings: the line is not printed again"
+        rc, out, err = run(["--config", c, "find"] + five[:4])
+        assert rc == 1 and line in err, "four phrasings still get it"
+        rc, out, err = run(["--config", os.path.join(d, "none.json"), "find", "submarine periscope polish"])
+        assert rc == 2 and line not in err, "a failed run (exit 2) never prints it"
+
+
+def t_test_counts_phrase_only_rows():
+    with tempfile.TemporaryDirectory() as d:
+        write(d, "p/q.tsv", "direct\tlantern trimming paraffin\tK-1\nreworded\tcaring for the oil lamp\tK-1\tlamp wick care"
+              "\toil lamp upkeep\nreworded\thot drink temperature\tnote:tea\tgreen tea brews\nnone\tsubmarine periscope\t\n")
+        rc, out, _ = run(["--config", profile(d), "test"])
+        assert rc == 1 and "reworded 1/2" in out and "reworded only by a phrase 0," in out, (rc, out)
+        rc, out, _ = run(["--config", aka_profile(d, "K-1\tlamp wick care\n"), "test"])
+        assert rc == 0 and "reworded 2/2" in out and "reworded only by a phrase 1," in out, (rc, out)
+
+
+def t_examples_need_their_phrases():
+    for name in ("crew", "triage"):
+        cfgp = os.path.join(KIT, "examples", "recall", name, "config.json")
+        cfg = cli.load_config(cfgp)
+        rc, last = score_with(cfgp)
+        assert rc == 0 and "reworded only by a phrase 3," in last, (name, last)
+        bare = dict(cfg, aka="")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = cli.cmd_test(None, bare, cli.load_records(bare))
+        last = out.getvalue().strip().splitlines()[-1]
+        assert rc == 1 and last.endswith("FAIL") and "reworded 2/5" in last, (name, "without phrases", last)
+        recs = {r["id"].lower(): r for r in cli.load_records(cfg)}
+        rows = [r for r in cli.read_questions(cfg["questions"]) if r[1] == "reworded"][-3:]
+        for n, _, q, want, extra in rows:
+            r = recs[sorted(want)[0]]
+            own = {cli.stem(t) for t in cli.tokens(r["text"] + " " + r["id"] + " " + r["id"].replace("-", " "))}
+            assert not own & {cli.stem(t) for t in cli.query_tokens(q)}, (name, n, "the question shares a word")
+            assert len(extra) == 5 and all(2 <= len(x.split()) <= 3 for x in extra), (name, n, extra)
+            assert q.lower() not in [p.lower() for p in r["aka"]], (name, n, "a phrase copies the question")
+        for k, v in cli.read_aka(cfg["aka"])[0].items():
+            assert len(v) <= 3 and all(len(p.split()) <= 6 for p, _ in v), (name, k, v)
+
+def t_reword_line_counts_used_phrasings():
+    line = cli.REWORD_LINE
+    with tempfile.TemporaryDirectory() as d:
+        c = profile(d)
+        rc, out, err = run(["--config", c, "find", "lanterns trimmed lemon", "x", "y", "z", "w", "--no-raw"])
+        assert rc == 3 and line in err, ("four one-word phrasings are skipped: 1 used", rc, err)
+        same = ["deep sea boat"] * 5
+        rc, out, err = run(["--config", c, "find"] + same)
+        assert rc == 1 and line in err, ("five copies of one phrasing are 1 used", rc, err)
+        rc, out, err = run(["--config", c, "find", "deep sea boats", "deep sea boat", "boat sea deep", "a", "b"])
+        assert rc == 1 and line in err, ("plural, order and one-word copies still count once", rc, err)
+        five = ["submarine periscope", "deep sea boat", "ocean dive gear", "hull rust paint", "sonar ping noise"]
+        rc, out, err = run(["--config", c, "find"] + five + ["x"])
+        assert rc == 1 and line not in err, ("five distinct used phrasings, plus a skipped one", rc, err)
+    recs = [rec("Q-1", "decision", "alpha")]
+    assert len(cli.used_phrasings(recs, ["alpha beta", "Alpha  Betas", "q-1", "zz"])) == 2
+    assert len(cli.used_phrasings(recs, "zz")) == 1, "a single one-word query is still used"
+
+
+def t_bom_dropped_by_the_reader():
+    with tempfile.TemporaryDirectory() as d:
+        bom = "\ufeff"
+        c = aka_profile(d, bom + "K-1\tlamp wick care\n")
+        rc, out, _ = run(["--config", c, "check"])
+        assert rc == 0 and "AKA-NOID: 0" in out and bom not in out, (rc, out)
+        rc, out, _ = run(["--config", c, "find", "lamp wick care"])
+        assert rc == 0 and out.startswith("K-1 |"), (rc, out)
+        write(d, "p/work.md", bom + "W-1 | open | 2026-05-01 | Buy paraffin for the lantern trimming run\n")
+        write(d, "p/notes/a.md", bom + "---\nname: tea\ntype: lesson\n---\nGreen tea brews at eighty degrees.\n")
+        recs = {r["id"]: r for r in cli.load_records(cli.load_config(c))}
+        assert "W-1" in recs and recs["W-1"]["src"] == "work.md:1", sorted(recs)
+        assert "note:tea" in recs and recs["note:tea"]["kind"] == "lesson", sorted(recs)
+
 for n, f in [("record: one-line text, the per-record codes", t_record_checks),
              ("record: DUP and DEAD-SRC over the set", t_record_set_checks),
              ("reader pipe_lines: id pattern, columns, keys, supersede", t_reader_pipe_lines),
@@ -639,7 +849,18 @@ for n, f in [("record: one-line text, the per-record codes", t_record_checks),
              ("check: PRIV-REF when a public record cites a private id", t_priv_ref_fails_check),
              ("same_file: a hard link counts; an error refuses", t_same_file_hard_link_and_error),
              ("check: PRIV-REF flags a session id and a by field", t_priv_ref_session_id_and_by),
-             ("--public: stderr names no private source or note", t_public_stderr_names_no_private_file)]:
+             ("--public: stderr names no private source or note", t_public_stderr_names_no_private_file),
+             ("aka: no key = the old output; an empty phrase file changes nothing", t_aka_absent_is_old_behaviour),
+             ("aka: phrase words match and score; snippet is the record's text; --why says aka N", t_aka_words_match_and_score),
+             ("aka check: unknown id, 4 phrases, a 7-word phrase, a bad line, an unreadable file", t_aka_check_rules),
+             ("aka: a phrase file outside root is refused (exit 2, no reword line)", t_aka_outside_root_refused),
+             ("aka: a private term in the phrase file fails check; the terms file as aka is refused", t_aka_private_term_refused),
+             ("aka check: AKA-PRIV only when git would publish the phrase file", t_aka_priv_when_published),
+             ("reword line: on rc 1 and 3 under 5 phrasings; never on a full hit, 5 phrasings or exit 2", t_reword_line),
+             ("test: counts reworded rows found only by a phrase", t_test_counts_phrase_only_rows),
+             ("examples: the new reworded rows fail without phrases and pass with them", t_examples_need_their_phrases),
+             ("reword line: counts phrasings used (distinct, after one-word skips), not arguments", t_reword_line_counts_used_phrasings),
+             ("readers drop a leading BOM: phrase file, pipe_lines and notes", t_bom_dropped_by_the_reader)]:
     case(n, f)
 for r, n in results: print(f"{r:<4} {n}")
 print(f"{sum(r == 'ok' for r, _ in results)} ok / {sum(r == 'FAIL' for r, _ in results)} FAIL")
