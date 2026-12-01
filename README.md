@@ -132,7 +132,9 @@ v0.5.0 (lessons up to L-56), 2026-11-11, is the last checked release: the driver
 - **Not yet run for real.** The driver has not driven a real model lane in this generic form.
 - **Limits.** The `--checker` guard is free text, so lanes are isolated by OS means (`docs/permissions.md`). Review findings become fix cards by hand. The memory gate, ledger, start page and usage counter are not ported yet.
 
-**Planned next:** port the memory gate and the ledger; resume a lane's agent session when retrying a stopped card (L-22).
+**Planned next:** v0.6.0 is the whole memory part (the look-up that is here, plus the approval gate and the ledger); it gets its number when all three are in and checked. Also planned: resume a lane's agent session when retrying a stopped card (L-22).
+
+**What v1.0 needs** (it is a decision, not the number after v0.9): the driver has run real model lanes from this kit; memory is whole; someone other than the author has followed the quick start from a fresh clone; the origin project runs on the kit instead of its own copies. Each needs its evidence named in the CHANGELOG. None of the four is met today.
 
 Full version history and check records: `CHANGELOG.md`.
 
