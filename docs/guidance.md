@@ -1,6 +1,6 @@
 # Guidance trains the local model
 
-Measured on the Auto Crawler project, 2026-10-19..21. The figures come from the author's private logs and scorecard, which are not shipped (see `docs/lessons.md`).
+Measured on the origin project, 2026-10-19..21. The figures come from the author's private logs and scorecard, which are not shipped (see `docs/lessons.md`).
 A local model needed no fine-tuning to get better. What changed it was four written things, kept outside the model.
 
 | Part | What it is | Why it works |

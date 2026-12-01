@@ -51,7 +51,7 @@ The final say. Taste calls (art, story, feel, balance), one-line vetoes, and sta
 - A scored, read-only UI review, decision-free UX fix cards, and short user playtest checklists. No code, art or story text.
 
 ## Maker/checker evidence (L-39)
-In the Auto Crawler work an independent checker found at least one real defect in every landed code card (findings file item 5).
+In the origin project an independent checker found at least one real defect in every landed code card (findings file item 5).
 Sonnet checkers were good enough for routine cards; keeping only the orchestrator on Opus saved the most usage. The split stays,
 whatever the model, and the same session never wears both hats.
 

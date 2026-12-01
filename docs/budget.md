@@ -1,6 +1,6 @@
 # Pacing paid models
 
-Facts from the Auto Crawler week (see L-31, L-33, L-34 in `docs/lessons.md`).
+Facts from the origin project's unattended week (see L-31, L-33, L-34 in `docs/lessons.md`).
 
 ## The two windows
 - Subscription limits have a short window (5 hours) and a long one (weekly).

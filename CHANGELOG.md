@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-Docs, CI config and the new read-side retrieval package; no change to `wrightcrew/driver.py`. Not yet checked; it rides along in the next release (AGENTS.md section 9 rules 1 and 2).
+Docs, CI config and the new read-side retrieval package; no behaviour change to `wrightcrew/driver.py` (one comment line). Not yet checked; it rides along in the next release (AGENTS.md section 9 rules 1 and 2).
 - **New doc ([DOCS-RAG-1]):** `docs/retrieval.md`: the retrieval design used in the project Wrightcrew was extracted from (records with a source, exact lookup, keyword search, the ranking rule, a gate for memory changes, privacy), with its measurements. Written as a design; its read side arrived with [RECALL-PORT-1] below.
 - **Retrieval, read side ([RECALL-PORT-1]):** `wrightcrew/recall/` (record and checks, four config-chosen readers, `get` / `find` / `check` / `test`; standard library only), two synthetic example profiles in `examples/recall/` (crew, triage; each 10 answerable + 5 no-answer questions), `tests/test_recall.py` (36 cases, run by CI), `docs/retrieval.md` sections 12 and 13. The gate for memory changes is not in it.
 - **Retrieval doc ([DOCS-RAG-2]):** `docs/retrieval.md` section 7 gains the 2026-11-30 held-out test and the lightweight answer (short rewordings by the asker, stored "also called" phrases written by the smallest model, no embedding model); section 12 lists both as not yet in the kit.
@@ -9,6 +9,7 @@ Docs, CI config and the new read-side retrieval package; no change to `wrightcre
 - **Lessons:** L-57 tests never touch real data; L-58 never write a private term; L-59 simplify after the second failed round; L-60 authority before freshness; L-61 a redaction with no private store is a deletion; L-62 name a tool in the start rules; L-63 a fixed question set, re-run on real data; L-64 match whole words.
 - **README:** What's in the box, Read next and Status name the new doc; lesson range L-01..L-64. `docs/guidance.md`: the memory loop points to it.
 - **CI ([CI-FIX-1]):** the Linux Python 3.9 test job runs on `ubuntu-24.04`, because the first run (2026-11-29) found no Python 3.9 for the `ubuntu-latest` image; lesson L-65 pin the image for the oldest supported version; README range L-01..L-65. The run on 665ff95 (2026-11-29) passed all five jobs, Linux 3.9 on `ubuntu-24.04` included ([CI-FIX-1b]).
+- **README rewritten ([DOCS-README-1]):** leads with what the kit is (mentor and student, every maker has a checker, a searchable memory), a memory section, a table of what improved since October 2026, a shorter Status that points here for history. The kit's files no longer name the origin project The README's local-model-server section, the upgrade note for the kit's first name, the dashboard item under Planned next and the per-version history were removed from the README (the history is in this file). Files changed: README, this file, `docs/budget.md`, `docs/guidance.md`, `docs/lessons.md`, `docs/roles.md`, one comment line in `wrightcrew/driver.py`.
 
 ## v0.5.0 (2026-11-11; checked by a fresh Sonnet checker on 2026-11-11, PASS WITH FIXES, fixes in [V0.5-9]; report `Wrightcrew_v05_release_check.md`, a private file not shipped)
 From the independent Fable review of v0.4.0 (2026-11-10). Items 1 to 8; the release check was item 9.
@@ -25,8 +26,8 @@ From the independent Fable review of v0.4.0 (2026-11-10). Items 1 to 8; the rele
 - **Not measured:** Linux, macOS, Python 3.9, CI, and a real model lane.
 
 ## v0.4.0 (2026-11-08; drafted 2026-10-21, checked by fresh Opus checkers on 2026-11-01, 2026-11-07 and 2026-11-08)
-Folds in the ten findings from the Auto Crawler work of 2026-10-19..21 (the author's private findings file; not shipped).
-- **Lessons:** L-35..L-44 in `docs/lessons.md`, one per finding; L-45..L-53 added 2026-11-07 from the Auto Crawler local-model work (about 60 lanes in 36 h; figures re-measured against its lane logs, suite logs and code, L-52 and L-47 limited to what the logs show).
+Folds in the ten findings from the origin project's work of 2026-10-19..21 (the author's private findings file; not shipped).
+- **Lessons:** L-35..L-44 in `docs/lessons.md`, one per finding; L-45..L-53 added 2026-11-07 from the origin project's local-model work (about 60 lanes in 36 h; figures re-measured against its lane logs, suite logs and code, L-52 and L-47 limited to what the logs show).
 - **Versioning:** section 9 of `AGENTS.md` (six rules: one version = one checked, tagged entry; no stacked drafts).
 - **New doc:** `docs/guidance.md`: lessons-as-memory, recipe from a strong model, gates, the self-look step for vision models, the scorecard.
 - **Docs:** `docs/pipeline.md` §6b lane hygiene (JSON logs, lane cap, fix-cycle cap, lanes never edit the orchestrator's files);
@@ -54,4 +55,14 @@ Driver lock owner checks and `set-state --maker` (re-check findings V-05, V-06, 
 - **Checked** by a fresh Opus checker in two rounds; final verdict RELEASE.
 
 ## v0.3.1 (2026-10-19)
-Fixes from the v0.3 re-check (W-01..W-14, V-01..V-11). See `git log` and the README status section.
+Fixes from the re-check of the v0.3 rename and README (W-01..W-14, V-01..V-11).
+- **Changed since v0.3:** a checker equal to the maker is refused; the driver lock is written atomically and deleted only by its owner (an empty or dead `driver.pid` is LOCKED until `recover`); a WARNING is logged for each missing `guarded_paths` entry; `status` prints ASCII and flags a stale lock; a queued builder card needs a named maker; the health script reports MODEL DOWN correctly; the README claims are measured and the quick start covers the runner, isolation and gitignore; lessons L-23..L-34 and `docs/budget.md` are new; MIT license.
+- **Checked** on 2026-10-19 by a fresh checker in two rounds; final verdict RELEASE (round 1 findings V-01..V-09, round 2 findings V-10..V-11; V-05, V-06 and V-10 were fixed in v0.3.2).
+
+## Before v0.3.1: v0.1 to v0.3 (2026-10-19, untagged)
+The kit's first day, under its first name, Cadre. Recorded here from the commit subjects and the old README status section, so the README no longer carries it.
+- **v0.1:** role charter, maker/checker pipeline, lane driver, templates, lessons. A fresh Opus checker found 2 critical and 10 important problems.
+- **v0.2:** those findings fixed; tests and examples added. The re-check found 1 new critical and 1 important problem.
+- **v0.3:** the re-check findings fixed; 11 smoke tests.
+- **Rename:** Cadre became Wrightcrew the same day. The fresh check of the rename and the new README found 14 problems (W-01..W-14), fixed in v0.3.1.
+- **Upgrading from Cadre:** move `.cadre/run` to `.wrightcrew/run`, or the driver starts with an empty queue.

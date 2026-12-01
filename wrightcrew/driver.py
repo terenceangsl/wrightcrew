@@ -1,6 +1,6 @@
 """Wrightcrew driver: runs queued agent lanes one at a time, with no orchestrator in the loop.
 
-Generalised from the Auto Crawler week driver (2026-10). See docs/pipeline.md and docs/lessons.md.
+Generalised from the origin project's week driver (2026-10). See docs/pipeline.md and docs/lessons.md.
 Requires Python 3.9+ and git on PATH. Run every command from the repo root.
 
   python wrightcrew/driver.py run                    # the USER starts this, in their own terminal (L-07)

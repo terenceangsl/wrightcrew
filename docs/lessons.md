@@ -1,6 +1,6 @@
 # Lessons: each incident and the rule it produced
 
-Source: the Auto Crawler project, mainly the unattended week of 2026-10-11 to 10-19, and its later work up to 2026-11-29. Every figure comes from the author's private logs, reports and findings files. They are not shipped, so a stranger cannot re-check them; read each number as "as the author measured it at the time", and where a row says a figure was re-measured, that was done in the same private files.
+Source: the origin project (the software project Wrightcrew was extracted from), mainly the unattended week of 2026-10-11 to 10-19, and its later work up to 2026-11-29. Every figure comes from the author's private logs, reports and findings files. They are not shipped, so a stranger cannot re-check them; read each number as "as the author measured it at the time", and where a row says a figure was re-measured, that was done in the same private files.
 
 | id | What happened | Rule |
 |---|---|---|
