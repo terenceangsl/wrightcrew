@@ -51,5 +51,8 @@ jobs:
         run: |
           git config --global user.name "ci"
           git config --global user.email "ci@example.invalid"
+      # On a run started by a tag, the checkout step leaves that tag pointing at the commit, without its tag object, so the release check reads an annotated tag as a lightweight one.
+      - name: fetch the tags again (restores the annotated tag on a tag run)
+        run: git fetch --force --tags origin
       - name: release check (runs the six test files, then compares the README, CHANGELOG, lessons and tag)
         run: python tools/release_check.py

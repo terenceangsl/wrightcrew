@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+CI config only.
+- **CI ([CI-FIX-2]):** the release-check job fetches the tags again before it runs. The run started by the v0.6.0 tag (2026-12-09) failed in that job while the run on main for the same commit passed all five jobs: on a tag run the checkout step leaves the tag without its tag object, and the release check then reads an annotated tag as a lightweight one (reproduced in a fresh clone).
+
 ## v0.6.0 (2026-12-09; the whole memory part: look-up, ledger and gate. Each part was checked by fresh sessions, 2026-11-29 to 2026-12-08; the gate in five rounds, the last with 0 Critical, 1 Important, 6 Minor; the fixes for that last round were read by the lead, not checked again by a fresh session)
 Docs, CI config, and the memory part: the read-side retrieval package, the ledger package and the gate package; no behaviour change to `wrightcrew/driver.py` (one comment line).
 - **New doc ([DOCS-RAG-1]):** `docs/retrieval.md`: the retrieval design used in the project Wrightcrew was extracted from (records with a source, exact lookup, keyword search, the ranking rule, a gate for memory changes, privacy), with its measurements. Written as a design; its read side arrived with [RECALL-PORT-1] below.
