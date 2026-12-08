@@ -1,6 +1,6 @@
 # The memory gate: agents propose changes to memory, the user approves them
 
-> **Unreleased ([RECALL-PORT-4]).** The gate is in the kit: `wrightcrew/gate/`, standard library only, config-driven,
+> **v0.6.0 ([RECALL-PORT-4]).** The gate is in the kit: `wrightcrew/gate/`, standard library only, config-driven,
 > with an example and tests. The origin project has used its own version since November 2026; this generic form has been run
 > on the example and the tests only. Why it is built this way: `docs/retrieval.md` section 8.
 

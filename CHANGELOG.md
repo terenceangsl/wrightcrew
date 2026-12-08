@@ -1,7 +1,7 @@
 # Changelog
 
-## Unreleased
-Docs, CI config, and the memory part: the read-side retrieval package, the ledger package and the gate package; no behaviour change to `wrightcrew/driver.py` (one comment line). Not yet checked; it rides along in the next release (AGENTS.md section 9 rules 1 and 2).
+## v0.6.0 (2026-12-09; the whole memory part: look-up, ledger and gate. Each part was checked by fresh sessions, 2026-11-29 to 2026-12-08; the gate in five rounds, the last with 0 Critical, 1 Important, 6 Minor; the fixes for that last round were read by the lead, not checked again by a fresh session)
+Docs, CI config, and the memory part: the read-side retrieval package, the ledger package and the gate package; no behaviour change to `wrightcrew/driver.py` (one comment line).
 - **New doc ([DOCS-RAG-1]):** `docs/retrieval.md`: the retrieval design used in the project Wrightcrew was extracted from (records with a source, exact lookup, keyword search, the ranking rule, a gate for memory changes, privacy), with its measurements. Written as a design; its read side arrived with [RECALL-PORT-1] below.
 - **Retrieval, read side ([RECALL-PORT-1]):** `wrightcrew/recall/` (record and checks, four config-chosen readers, `get` / `find` / `check` / `test`; standard library only), two synthetic example profiles in `examples/recall/` (crew, triage; each 10 answerable + 5 no-answer questions), `tests/test_recall.py` (36 cases, run by CI), `docs/retrieval.md` sections 12 and 13. The gate for memory changes is not in it.
 - **Retrieval doc ([DOCS-RAG-2]):** `docs/retrieval.md` section 7 gains the 2026-11-30 held-out test and the lightweight answer (short rewordings by the asker, stored "also called" phrases written by the smallest model, no embedding model); section 12 lists both as not yet in the kit.

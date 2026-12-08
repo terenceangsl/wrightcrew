@@ -240,9 +240,9 @@ search what is already decided, use the kit's look-up (`docs/retrieval.md` secti
 
 | Part | In the kit today? |
 |---|---|
-| Memory look-up: `get`, `find`, `check`, `test` | yes, in `wrightcrew/recall/` (unreleased); see `docs/retrieval.md` |
-| Ledger and inbox, with `inbox add`, `inbox list --new` and `triage` | yes, in `wrightcrew/ledger/` (unreleased); see `docs/ledger.md` |
-| The gate for changes to the memory notes | yes, in `wrightcrew/gate/` (unreleased); see `docs/gate.md` |
+| Memory look-up: `get`, `find`, `check`, `test` | yes, in `wrightcrew/recall/` (v0.6.0); see `docs/retrieval.md` |
+| Ledger and inbox, with `inbox add`, `inbox list --new` and `triage` | yes, in `wrightcrew/ledger/` (v0.6.0); see `docs/ledger.md` |
+| The gate for changes to the memory notes | yes, in `wrightcrew/gate/` (v0.6.0); see `docs/gate.md` |
 | The message hook with the not-logged reminder, and its settings example | yes, `wrightcrew/ledger/hook.py` and `examples/ledger/claude_settings.example.json` |
 | The guess at a ledger id, the reference library hint, the hooks at session start, end of turn and before compaction, `sweep` | no |
 | The start page in all three sizes, the status script, the plan pointer, the reference library | no |

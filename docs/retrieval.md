@@ -322,14 +322,14 @@ These are the teething problems, with what each one cost. They are the reason fo
 
 ## 12. What is in the kit, and what is not yet
 
-**In the kit (unreleased, [RECALL-PORT-1]): the read side.** `wrightcrew/recall/` holds the record and its checks
+**In the kit (v0.6.0, [RECALL-PORT-1]): the read side.** `wrightcrew/recall/` holds the record and its checks
 (section 4), four readers chosen by config, and `get`, `find`, `check` and `test` with the exit codes, the 60 % rule,
 `PARTIAL` and the ranking rule of sections 5 and 6. Sources, id patterns, kinds, privacy, the private-term list and
 the question set are config; no path or id of the origin project is in the code. Standard library only. Two
 synthetic example profiles show it on a crew's own files and on alert-triage. It has not yet been run on a real
 project's data in this form.
 
-**Also in the kit (unreleased, [RECALL-PORT-2]): stored phrases and the reword line** (section 7, the 2026-11-30
+**Also in the kit (v0.6.0, [RECALL-PORT-2]): stored phrases and the reword line** (section 7, the 2026-11-30
 test). An optional phrase file (config key `aka`) gives records up to three "also called" phrases that are searched
 like their own words; `find` prints the reword line on a weak result; `check` checks the phrase file; `test` counts
 the reworded rows found only by a phrase. In each example, three reworded questions share no word with their answer:
@@ -338,7 +338,7 @@ a small model from the record texts only and used as is; the questions and their
 written by the maker, who had seen the records. The kit does not write the phrases: a model
 or a person writes the file, and a person reads its diff (section 13).
 
-**Also in the kit (unreleased, [RECALL-PORT-4]): the gate for memory changes** (section 8): `wrightcrew/gate/`, described
+**Also in the kit (v0.6.0, [RECALL-PORT-4]): the gate for memory changes** (section 8): `wrightcrew/gate/`, described
 in `docs/gate.md`. The user's yes comes from the kit's ledger (`docs/ledger.md`). The read side itself never writes a
 record.
 

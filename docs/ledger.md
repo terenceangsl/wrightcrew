@@ -1,6 +1,6 @@
 # The ledger: what was asked, what was decided, and who said so
 
-> **Unreleased ([RECALL-PORT-3]).** The ledger and the inbox are in the kit: `wrightcrew/ledger/`, standard library
+> **v0.6.0 ([RECALL-PORT-3]).** The ledger and the inbox are in the kit: `wrightcrew/ledger/`, standard library
 > only, config-driven, with a synthetic example and tests. The origin project has used its own version since November
 > 2026; this generic form has been run on the example and the tests only. The gate for memory changes
 > asks this ledger for the user's yes (`docs/gate.md`).
