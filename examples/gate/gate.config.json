@@ -1,0 +1,6 @@
+{
+  "ledger_config": "config.json",
+  "home": "../tide-clock-memory",
+  "notes": "../tide-clock-memory/notes",
+  "index": "MEMORY.md"
+}

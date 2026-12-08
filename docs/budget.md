@@ -32,7 +32,7 @@ When either is high: draft, don't launch. Whenever the local model is idle, give
 ## Routing
 | Model | Does |
 |---|---|
-| Small (Haiku) | bulk reading |
-| Mid (Sonnet) | prompts, reviews, drafts, routine fresh checks (L-39) |
-| Top (Opus) | the orchestrator; fresh checks of tricky items |
+| Small | bulk reading |
+| Mid-size | prompts, reviews, drafts, routine fresh checks (L-39) |
+| Large | the orchestrator; fresh checks of tricky items |
 | Local model | all building, suites and long runs (free, one lane at a time) |

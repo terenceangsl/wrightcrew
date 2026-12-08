@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/wrightcrew/ledger/hook.py\" --config \"$CLAUDE_PROJECT_DIR/ledger.config.json\"; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

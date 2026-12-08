@@ -4,7 +4,7 @@
 
 Each case replays a defect a checker reproduced (C-1, C-2, I-1, I-2, I-5, I-7) or a core path.
 """
-import json, os, re, shutil, stat, subprocess, sys, tempfile, time
+import atexit, json, os, re, shutil, stat, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DRIVER = os.path.join(HERE, "..", "wrightcrew", "driver.py")
@@ -42,6 +42,19 @@ def rmtree(d):
     def onerr(fn, path, _exc):
         os.chmod(path, stat.S_IWRITE); fn(path)
     shutil.rmtree(d, onerror=onerr)
+
+# Every folder of this run, and of the processes it starts, is made in one folder that is removed at the end, pass or fail.
+BASE = tempfile.mkdtemp(prefix="wrightcrew_smoke_")
+tempfile.tempdir = os.environ["TMP"] = os.environ["TEMP"] = os.environ["TMPDIR"] = BASE
+
+def clean():
+    for _ in range(50):   # Windows: a process that was just killed may hold its folder for a moment
+        try: rmtree(BASE)
+        except OSError: pass
+        if not os.path.exists(BASE): return
+        time.sleep(0.2)
+
+atexit.register(clean)   # also after Ctrl+C or an error outside the cases
 
 def sh(cmd, cwd, **kw):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", **kw)
@@ -101,7 +114,7 @@ def t_guard():
     def s(d):
         r = drv(d, "add", "A", "builder", "prompts/p.md", "--state", "queued")
         assert "without --checker" in r.stderr + r.stdout, "unchecked builder was queued"
-        assert drv(d, "add", "A", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus").returncode == 0
+        assert drv(d, "add", "A", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model").returncode == 0
         r = drv(d, "add", "A", "builder", "prompts/p.md")
         assert "already exists" in r.stderr + r.stdout, "duplicate id accepted"
         r = drv(d, "add", "bad id", "builder", "prompts/p.md")
@@ -110,7 +123,7 @@ def t_guard():
 
 def t_land_and_review():
     def s(d):
-        drv(d, "add", "A", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        drv(d, "add", "A", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
         drv(d, "add", "B", "builder", "prompts/p.md", "--state", "draft")
         q = run_until_idle(d)
         assert state(q, "A")["state"] == "reviewed", f"A is {state(q, 'A')['state']}"
@@ -120,7 +133,7 @@ def t_land_and_review():
 
 def t_unicode():   # C-1
     def s(d):
-        drv(d, "add", "U", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        drv(d, "add", "U", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
         q = run_until_idle(d)
         assert state(q, "U")["state"] in ("landed", "reviewed"), f"U is {state(q, 'U')['state']}"
     return with_repo("unicode", s)
@@ -128,14 +141,14 @@ def t_unicode():   # C-1
 def t_missing_runner():   # C-2
     d = make_repo(runner="no_such_runner_exe_xyz")
     try:
-        drv(d, "add", "M", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        drv(d, "add", "M", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
         q = run_until_idle(d)
         assert state(q, "M")["state"] == "failed", f"M is {state(q, 'M')['state']} (should be failed, not stuck running)"
     finally: rmtree(d)
 
 def t_review_range():   # I-1
     def s(d):
-        drv(d, "add", "R", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        drv(d, "add", "R", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
         q = run_until_idle(d)
         assert len(state(q, "R")["commits"]) == 2, f"commits {state(q, 'R')['commits']}"
         body = open(os.path.join(d, ".wrightcrew", "run", "prompts", "R-REV.md"), encoding="utf-8").read()
@@ -145,28 +158,28 @@ def t_review_range():   # I-1
 
 def t_conflict_text():   # I-2
     def s(d):
-        drv(d, "add", "C", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        drv(d, "add", "C", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
         q = run_until_idle(d)
         assert state(q, "C")["state"] in ("landed", "reviewed"), f"C is {state(q, 'C')['state']}"
     return with_repo("conflict_text", s)
 
 def t_conflict():
     def s(d):
-        drv(d, "add", "K", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        drv(d, "add", "K", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
         q = run_until_idle(d)
         assert state(q, "K")["state"] == "stopped", f"K is {state(q, 'K')['state']}"
     return with_repo("conflict", s)
 
 def t_review_readonly():   # I-7
     def s(d):
-        drv(d, "add", "W", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        drv(d, "add", "W", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
         q = run_until_idle(d)
         assert state(q, "W-REV")["state"] == "failed", f"W-REV is {state(q, 'W-REV')['state']}"
     return with_repo("review_writes_code", s)
 
 def t_stop_kills_lane():   # I-5
     def s(d):
-        drv(d, "add", "H", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        drv(d, "add", "H", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
         p = subprocess.Popen([sys.executable, DRIVER, "run"], cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(8); open(os.path.join(d, ".wrightcrew", "run", "STOP"), "w").write("x")
         p.wait(60)
@@ -192,7 +205,7 @@ def t_refill_empty_queue():   # v0.2 CRITICAL: refill crashed the driver
 
 def t_review_unclean():   # v0.2 IMPORTANT: substring verdict
     def s(d):
-        drv(d, "add", "N", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        drv(d, "add", "N", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
         q = run_until_idle(d)
         assert state(q, "N")["state"] == "landed", f"N is {state(q, 'N')['state']} (UNCLEAN must not mark reviewed)"
         assert "review findings" in state(q, "N")["note"], state(q, "N")["note"]
@@ -200,14 +213,14 @@ def t_review_unclean():   # v0.2 IMPORTANT: substring verdict
 
 def t_self_check_refused():   # W-02
     def s(d):
-        r = drv(d, "add", "SELF", "builder", "prompts/p.md", "--state", "queued", "--maker", "opus", "--checker", "opus")
+        r = drv(d, "add", "SELF", "builder", "prompts/p.md", "--state", "queued", "--maker", "large-model", "--checker", "large-model")
         assert r.returncode == 1, f"maker==checker accepted (rc {r.returncode})"
-        r = drv(d, "add", "SELF2", "builder", "prompts/p.md", "--state", "queued", "--maker", "Opus", "--checker", " opus ")
+        r = drv(d, "add", "SELF2", "builder", "prompts/p.md", "--state", "queued", "--maker", "Large-Model", "--checker", " large-model ")
         assert r.returncode == 1, "case/space variant accepted"
-        drv(d, "add", "D", "builder", "prompts/p.md", "--maker", "opus")
-        r = drv(d, "set-state", "D", "queued", "--checker", "OPUS")
+        drv(d, "add", "D", "builder", "prompts/p.md", "--maker", "large-model")
+        r = drv(d, "set-state", "D", "queued", "--checker", "LARGE-MODEL")
         assert r.returncode == 1, f"set-state queued with checker==maker accepted (rc {r.returncode})"
-        assert drv(d, "set-state", "D", "queued", "--checker", "sonnet").returncode == 0, "a different checker was refused"
+        assert drv(d, "set-state", "D", "queued", "--checker", "small-model").returncode == 0, "a different checker was refused"
     return with_repo("land", s)
 
 def t_lock_empty_pid():   # W-04: an empty driver.pid is LOCKED, never deleted
@@ -255,10 +268,10 @@ def t_status_ascii():   # W-14
 
 def t_queue_needs_maker():   # V-04
     def s(d):
-        r = drv(d, "add", "NM", "builder", "prompts/p.md", "--state", "queued", "--checker", "opus")
+        r = drv(d, "add", "NM", "builder", "prompts/p.md", "--state", "queued", "--checker", "large-model")
         assert r.returncode == 1 and "maker" in r.stderr + r.stdout, f"queued add without --maker accepted (rc {r.returncode})"
         drv(d, "add", "NM2", "builder", "prompts/p.md")
-        r = drv(d, "set-state", "NM2", "queued", "--checker", "opus")
+        r = drv(d, "set-state", "NM2", "queued", "--checker", "large-model")
         assert r.returncode == 1, f"set-state queued on an item with no maker accepted (rc {r.returncode})"
         assert drv(d, "add", "NM3", "docs", "prompts/p.md", "--state", "queued").returncode == 0, "docs item wrongly needs a maker"
     return with_repo("land", s)
@@ -382,17 +395,17 @@ def t_live_driver_blocks():   # W2-03: a REAL live driver still blocks a second 
 def t_set_state_maker():   # V-10
     def s(d):
         assert drv(d, "add", "X", "builder", "prompts/p.md", "--state", "draft").returncode == 0
-        r = drv(d, "set-state", "X", "queued", "--maker", "sonnet", "--checker", "opus")
+        r = drv(d, "set-state", "X", "queued", "--maker", "small-model", "--checker", "large-model")
         assert r.returncode == 0, f"set-state --maker refused (rc {r.returncode}): {r.stderr!r}"
-        assert "maker=sonnet" in drv(d, "status").stdout, "maker not set"
+        assert "maker=small-model" in drv(d, "status").stdout, "maker not set"
         drv(d, "add", "Y", "builder", "prompts/p.md")
-        r = drv(d, "set-state", "Y", "queued", "--maker", "opus", "--checker", "opus")
+        r = drv(d, "set-state", "Y", "queued", "--maker", "large-model", "--checker", "large-model")
         assert r.returncode == 1, f"maker == checker accepted via set-state --maker (rc {r.returncode})"
     return with_repo("land", s)
 
 def t_conflict_with_product_changes():   # I1: a CARD-CONFLICT after committed src/ changes is a failure, not a clean stop
     def s(d):
-        drv(d, "add", "KS", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        drv(d, "add", "KS", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
         q = run_until_idle(d)
         k = state(q, "KS")
         assert k["state"] == "failed", f"KS is {k['state']} (committed src/ changes must not end 'stopped')"
@@ -403,7 +416,7 @@ def t_user_stop_not_a_failure():   # I2: two user stops must not pause the build
     def s(d):
         rd = os.path.join(d, ".wrightcrew", "run")
         for i in ("S1", "S2"):
-            drv(d, "add", i, "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+            drv(d, "add", i, "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
             p = subprocess.Popen([sys.executable, DRIVER, "run"], cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             time.sleep(8); open(os.path.join(rd, "STOP"), "w").write("x")
             p.wait(60); os.remove(os.path.join(rd, "STOP"))
@@ -417,7 +430,7 @@ def t_backstop_timeout_counts():   # I2 other half: a backstop timeout (rc -3) i
         cp = os.path.join(d, "wrightcrew.config.json"); c = json.load(open(cp))
         c["lane_timeout_s"] = -600   # backstop = timeout + 600 s = already passed, so the first poll ends the lane
         json.dump(c, open(cp, "w"))
-        drv(d, "add", "BT", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        drv(d, "add", "BT", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
         q = run_until_idle(d)
         it = state(q, "BT")
         assert it["state"] == "failed" and "backstop timeout" in it["note"], f"BT is {it['state']}: {it['note']!r}"
@@ -426,8 +439,8 @@ def t_backstop_timeout_counts():   # I2 other half: a backstop timeout (rc -3) i
 
 def t_readonly_violation_pauses_builders():   # I3: pipeline.md: after a read-only violation builders pause
     def s(d):
-        drv(d, "add", "V", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus", "--order", "10")
-        drv(d, "add", "V2", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus", "--order", "20")
+        drv(d, "add", "V", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model", "--order", "10")
+        drv(d, "add", "V2", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model", "--order", "20")
         q = run_until_idle(d)
         assert state(q, "V-REV")["state"] == "failed", f"V-REV is {state(q, 'V-REV')['state']}"
         assert state(q, "V2")["state"] == "queued", f"V2 is {state(q, 'V2')['state']}: the next builder ran after a read-only violation"
@@ -442,7 +455,7 @@ def t_example_runner_missing_agent():   # B1: the REAL wrapper, an agent that ca
         cp = os.path.join(d, "wrightcrew.config.json"); c = json.load(open(cp))
         c["runner"] = [sys.executable, runner, "--timeout", "{timeout}", "--log", "{log}", "--launch", "{launch}", "--", "no_such_agent_cmd_xyz", "-p"]
         json.dump(c, open(cp, "w"))
-        drv(d, "add", "NA", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        drv(d, "add", "NA", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
         q = run_until_idle(d)
         it = state(q, "NA")
         assert it["state"] == "failed", f"NA is {it['state']}"
@@ -522,7 +535,7 @@ def t_no_planned_v05_promise():   # I9: the L-30 promise was decided, not left h
 
 def t_launch_text_quotes_paths():   # L-55: the launch text every lane gets carries the quote-every-path rule
     def s(d):
-        drv(d, "add", "QP", "builder", "prompts/p.md", "--state", "queued", "--maker", "sonnet", "--checker", "opus")
+        drv(d, "add", "QP", "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
         run_until_idle(d)
         lt = open(os.path.join(d, ".wrightcrew", "run", "lane_QP_a1_launch.txt"), encoding="utf-8").read()
         assert "QUOTE EVERY PATH" in lt and "os.startfile" in lt, f"launch text lacks the rule: {lt[-300:]!r}"
@@ -559,9 +572,9 @@ def t_release_check():   # I10: the release check passes on consistent files and
         shutil.copy(os.path.join(kit, "README.md"), d); shutil.copy(os.path.join(kit, "CHANGELOG.md"), d)
         shutil.copy(os.path.join(kit, "docs", "lessons.md"), os.path.join(d, "docs"))
         readme = open(os.path.join(d, "README.md"), encoding="utf-8").read()
-        m = re.search(r"`tests/smoke_test.py`: (\d+) cases; `tests/test_run_lane.py`: (\d+) cases; `tests/test_lane_summary.py`: (\d+) cases; `tests/test_recall.py`: (\d+) cases", readme)
+        m = re.search(r"`tests/smoke_test.py`: (\d+) cases; `tests/test_run_lane.py`: (\d+) cases; `tests/test_lane_summary.py`: (\d+) cases; `tests/test_recall.py`: (\d+) cases; `tests/test_ledger.py`: (\d+) cases; `tests/test_gate.py`: (\d+) cases", readme)
         assert m, "README **Tested.** line is not in the documented format"
-        counts = f"smoke={m.group(1)},run_lane={m.group(2)},lane_summary={m.group(3)},recall={m.group(4)}"
+        counts = f"smoke={m.group(1)},run_lane={m.group(2)},lane_summary={m.group(3)},recall={m.group(4)},ledger={m.group(5)},gate={m.group(6)}"
         tool = os.path.join(kit, "tools", "release_check.py")
         def run(): return sh([sys.executable, tool, "--root", d, "--counts", counts], d)
         r = run(); assert r.returncode == 0 and "RELEASE CHECK: PASS" in r.stdout, f"consistent copy failed: {r.stdout!r}"
@@ -594,6 +607,12 @@ def t_docs_sweep():   # item 8: each minor from the review is closed (a reader-v
     for rel in ("docs/guidance.md", "CHANGELOG.md"):
         assert "WRIGHTCREW_FINDINGS_20261021.md`" not in rd(rel) and "LOCAL_SCORECARD.md`" not in rd(rel), f"{rel} still cites a private file as if it could be opened"
     assert "private" in rd("docs/lessons.md").splitlines()[2], "lessons.md header does not say its sources are private"
+
+def t_nothing_left():   # runs last: no temp folder of this run stays behind, and each case removed its own
+    own = os.listdir(BASE)
+    clean()
+    left = own + [x for x in os.listdir(os.path.dirname(BASE)) if x == os.path.basename(BASE)]
+    assert len(left) == 0, f"{len(left)} temp folder(s) left: {left}"
 
 for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -> reviewed; draft held", t_land_and_review),
              ("C-1 unicode subject", t_unicode), ("C-2 missing runner -> failed", t_missing_runner),
@@ -631,7 +650,8 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("lessons: ids consecutive, L-54..L-56 present, no private detail in new text", t_lessons_ids_and_scrub),
              ("I10 tests never name the bare interpreter 'python'", t_no_bare_python_in_tests),
              ("I10 release_check passes on a consistent copy, fails on a changed README number", t_release_check),
-             ("I8 docs sweep: claims scoped, minors closed, launch path quoted", t_docs_sweep)]:
+             ("I8 docs sweep: claims scoped, minors closed, launch path quoted", t_docs_sweep),
+             ("0 temp folders left after the run", t_nothing_left)]:
     case(n, f)
 for r, n in results: print(f"{r:<4} {n}")
 print(f"{sum(r == 'ok' for r, _ in results)} ok / {sum(r == 'FAIL' for r, _ in results)} FAIL")

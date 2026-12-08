@@ -2,9 +2,9 @@
 
 **A small kit for running a crew of AI agents on one project: strong models mentor and check, cheaper models build, and the crew keeps a memory it can search.**
 
-Wrightcrew comes out of a real software project built since September 2026 by a mixed crew: Claude Opus, Sonnet and Haiku, and local LLMs. Every rule in it comes from something that actually broke there.
+Wrightcrew comes out of a real software project built since September 2026 by a mixed crew: large, mid-size and small paid models, and local LLMs. Every rule in it comes from something that actually broke there.
 
-**Where it stands.** The driver, the example runner, the lane-log summariser and the memory look-up are tested without a model (see Status). The driver has not yet driven a real model lane in this packaged form, so point it at a throwaway repo first.
+**Where it stands.** The driver, the example runner, the lane-log summariser, and the memory part (look-up, ledger and gate) are tested without a model (see Status). The driver has not yet driven a real model lane in this packaged form, so point it at a throwaway repo first.
 
 ## The idea: mentor and student
 
@@ -27,18 +27,21 @@ In the origin project's first unattended week (October 2026) a local model ran 2
 |---|---|---|
 | Role charter: who plans, builds, checks, reads, and what each role never does | `docs/roles.md`, `templates/AGENTS.md` | released |
 | Pipeline: maker → checker → queue → build → review → landed or stopped | `docs/pipeline.md` | released |
-| Driver: runs queued lanes one at a time with no Claude in the loop | `wrightcrew/driver.py` | released, tested, not yet run on a real model |
+| Driver: runs queued lanes one at a time with no paid model in the loop | `wrightcrew/driver.py` | released, tested, not yet run on a real model |
 | Templates: cards, builder prompts, check reports, handoff entries, refill | `templates/` | released |
 | Lessons: each incident and the rule it produced | `docs/lessons.md` | L-01..L-65 |
 | Guidance: training a local model with lessons, a recipe, gates and a scorecard | `docs/guidance.md` | released |
 | Memory, look-up side: records with a source, exact `get`, ranked `find`, `check`, `test` | `wrightcrew/recall/`, `docs/retrieval.md`, `examples/recall/` | Unreleased |
+| Memory, ledger: asks, rulings and user decisions as sealed lines; an inbox of the user's own messages that proves a yes | `wrightcrew/ledger/`, `docs/ledger.md`, `examples/ledger/` | Unreleased |
+| Memory, gate: a new note, a removal or new search phrases wait in a queue until the user has said yes to exactly that list | `wrightcrew/gate/`, `docs/gate.md`, `examples/gate/` | Unreleased |
+
+With these three the memory part is complete: look-up, ledger and gate. It has been run on its examples and tests only.
 
 **Not in the kit yet** (see `docs/retrieval.md` section 12):
-- the gate that lets a person approve every change to memory;
 - a stored index (records are rebuilt each run), typed links between records, a test case per lesson;
 - unattended memory changes.
 
-The origin project's ledger of asks and decisions, its session start page and capture hook, and its memory-usage counter are not ported either.
+The origin project's session start page and its memory-usage counter are not ported either; `docs/memory-hook.md` describes the start page.
 
 ## Memory: finding what the crew already knows
 
@@ -55,17 +58,21 @@ python -m wrightcrew.recall.cli --config "examples/recall/crew/config.json" find
 
 How it was measured, where it failed, and what is still missing: `docs/retrieval.md`.
 
+What was asked and decided has its own home, the ledger: one sealed line per ask, ruling and user decision. Work closes only with evidence that exists, and a decision counts as the user's yes only when it quotes a message that the user typed after the question; one message proves one decision. A two-minute walk-through, and what this does not prove: `docs/ledger.md`.
+
+Writing into memory has a gate. An agent proposes a note, a removal or new search phrases; `summary` prints the list for you; `apply` writes only when the ledger holds your yes for exactly that list. A removed note is moved, never deleted, and a run that was cut short is finished by the same command while your yes still holds. The commands, the proof rule and what the gate does not protect against: `docs/gate.md`.
+
 ## The crew
 
 | Role | Usually played by | Does | Never does |
 |---|---|---|---|
 | **User** | you | taste calls, final say, one-line vetoes | (nothing is off-limits) |
-| **Mentor / orchestrator** | a strong Claude model (interactive) | routes work, makes or approves decisions, runs the maker/checker loop | builds product code; checks its own deliverables |
-| **Planner** | Claude, or a local docs lane | writes specs, cards and builder prompts | writes code |
-| **Builder** | a local LLM lane, or a small Claude model | the ONLY writer of product code; backup → edit → verify → commit | adds features with no card; relitigates locked decisions |
-| **Checker** | a *fresh* Claude session | read-only verification of a maker's prompt or landing | edits what it checks; checks its own work |
-| **Auditor** | a *fresh* Claude session | read-only review of landed code → findings register | builds |
-| **Reader** | the smallest Claude model | cheap bulk reading → numbers-only summaries | judges or decides |
+| **Mentor / orchestrator** | a large model (interactive) | routes work, makes or approves decisions, runs the maker/checker loop | builds product code; checks its own deliverables |
+| **Planner** | a mid-size or large model, or a local docs lane | writes specs, cards and builder prompts | writes code |
+| **Builder** | a local LLM lane, or a small paid model | the ONLY writer of product code; backup → edit → verify → commit | adds features with no card; relitigates locked decisions |
+| **Checker** | a *fresh* session of a reviewer model | read-only verification of a maker's prompt or landing | edits what it checks; checks its own work |
+| **Auditor** | a *fresh* session of a reviewer model | read-only review of landed code → findings register | builds |
+| **Reader** | a small model | cheap bulk reading → numbers-only summaries | judges or decides |
 
 More roles (art director, storyteller, UX reviewer) and the model routing that worked: `docs/roles.md`.
 
@@ -77,7 +84,7 @@ More roles (art director, storyteller, UX reviewer) and the model routing that w
 | 21 Oct (v0.3.2, v0.3.3) | Driver safety: a reused process id no longer counts as a live driver; the queue lock's stale breaker puts a live lock back instead of deleting it. |
 | 8 Nov (v0.4.0) | `docs/guidance.md` (training a local model with lessons, a recipe, gates and a scorecard); a lane-log summariser; lane hygiene rules; versioning rules; lessons L-35 to L-53. |
 | 11 Nov (v0.5.0) | The no-model demo; `tools/release_check.py` and a CI workflow (first run 29 Nov); the driver tells `failed` from `stopped` correctly; the example runner starts on Windows; smoke tests 25 to 41; lessons L-54 to L-56. |
-| 29 to 30 Nov (Unreleased) | Memory: `docs/retrieval.md`, the look-up package `wrightcrew/recall/`, stored "also called" phrases; a CI fix (first green run on all five jobs); lessons L-57 to L-65. |
+| 29 Nov to 8 Dec (Unreleased) | Memory: `docs/retrieval.md`, the look-up package `wrightcrew/recall/`, stored "also called" phrases, the ledger and the gate; a CI fix (first green run on all five jobs); lessons L-57 to L-65. |
 
 The direction over these weeks: from "keep a weak builder safe" (October) to "teach it" (guidance, November) to "let the whole crew find what it already knows" (memory, late November).
 
@@ -100,7 +107,7 @@ Requires Python 3.9+ and git. Run every command from **your project's root**.
 3. Write cards with `templates/card.md` and builder prompts with `templates/builder_prompt.md`. Get each one checked by a fresh session (`templates/check_report.md`).
 4. Queue a checked prompt. A builder card needs a named maker AND a different named checker:
    ```
-   python wrightcrew/driver.py add FIX-S02 builder prompts/fix_s02.md --state queued --maker sonnet --checker opus
+   python wrightcrew/driver.py add FIX-S02 builder prompts/fix_s02.md --state queued --maker small-model --checker large-model
    ```
 5. **Isolate the lanes.** Builder lanes get read/edit/write/bash. Run them in a separate clone or under a low-privilege account with no secrets (`docs/permissions.md` §A), not in your real working repo.
 6. Start the driver yourself, in your own terminal (never an agent):
@@ -120,21 +127,24 @@ The local model server can be any that exposes an OpenAI-style endpoint (llama.c
 - `docs/budget.md`: pacing paid models.
 - `docs/guidance.md`: training a local model with guidance.
 - `docs/retrieval.md`: the memory design, its measurements and its limits.
+- `docs/ledger.md`: the ledger, the seal, the proof of the user's yes, and how to feed the inbox.
+- `docs/gate.md`: the gate for memory changes, its commands and its limits.
+- `docs/memory-hook.md`: the origin project's session hooks: the start page, and saving every user message.
 - `CHANGELOG.md`: what changed in each version, and who checked it.
 
 ## Status
 
 v0.5.0 (lessons up to L-56), 2026-11-11, is the last checked release: the driver, the templates and the demo. Lessons L-57 to L-65 are unreleased.
 
-- **Unreleased** (on main, not yet checked as a release): the memory look-up package `wrightcrew/recall/` with two synthetic example profiles, `docs/retrieval.md`, lessons L-57 and later, and a CI fix. No behaviour change to `wrightcrew/driver.py` (one comment line).
-- **Checked.** v0.4.0 was checked by fresh Opus checkers on 2026-11-01, 2026-11-07 and 2026-11-08; v0.5.0 was checked by a fresh Sonnet checker on 2026-11-11, PASS WITH FIXES (CHANGELOG).
-- **Tested.** `tests/smoke_test.py`: 41 cases; `tests/test_run_lane.py`: 6 cases; `tests/test_lane_summary.py`: 5 cases; `tests/test_recall.py`: 47 cases. No model is needed. `python tools/release_check.py` re-measures these numbers, the version and the lesson range; GitHub Actions runs the tests on Windows and Linux, Python 3.9 and 3.13.
+- **Unreleased** (on main, not yet checked as a release): the memory look-up package `wrightcrew/recall/` with two synthetic example profiles, `docs/retrieval.md`, the ledger package `wrightcrew/ledger/` with an example and `docs/ledger.md`, the gate package `wrightcrew/gate/` with an example and `docs/gate.md`, `docs/memory-hook.md`, lessons L-57 and later, and a CI fix. No behaviour change to `wrightcrew/driver.py` (one comment line).
+- **Checked.** v0.4.0 was checked by fresh sessions of a large reviewer model on 2026-11-01, 2026-11-07 and 2026-11-08; v0.5.0 was checked by a fresh session of a mid-size reviewer model on 2026-11-11, PASS WITH FIXES (CHANGELOG).
+- **Tested.** `tests/smoke_test.py`: 42 cases; `tests/test_run_lane.py`: 7 cases; `tests/test_lane_summary.py`: 5 cases; `tests/test_recall.py`: 49 cases; `tests/test_ledger.py`: 77 cases; `tests/test_gate.py`: 98 cases. No model is needed. `python tools/release_check.py` re-measures these numbers, the version and the lesson range; GitHub Actions runs the tests on Windows and Linux, Python 3.9 and 3.13.
 - **Not yet run for real.** The driver has not driven a real model lane in this generic form.
-- **Limits.** The `--checker` guard is free text, so lanes are isolated by OS means (`docs/permissions.md`). Review findings become fix cards by hand. The memory gate, ledger, start page and usage counter are not ported yet.
+- **Limits.** The `--checker` guard is free text, so lanes are isolated by OS means (`docs/permissions.md`). Review findings become fix cards by hand. The ledger cannot know who is typing: an agent that writes to the inbox can forge a yes (`docs/ledger.md` section 5), and with it open the memory gate. The gate guards against mistakes, not against a hand that can write its folders or build its own config: a process that can write to the notes folder goes around it, and the gate does not judge whether a note is true (`docs/gate.md` section 7). The ledger and the gate have not been run on a real project's data in this form, and their tests have not run on Linux yet. The start page and the usage counter are not ported.
 
-**Planned next:** v0.6.0 is the whole memory part (the look-up that is here, plus the approval gate and the ledger); it gets its number when all three are in and checked. Also planned: resume a lane's agent session when retrying a stopped card (L-22).
+**Planned next:** v0.6.0 is the whole memory part: look-up, ledger and gate. All three are in; it gets its number when they are checked as a release. Also planned: resume a lane's agent session when retrying a stopped card (L-22).
 
-**What v1.0 needs** (it is a decision, not the number after v0.9): the driver has run real model lanes from this kit; memory is whole; someone other than the author has followed the quick start from a fresh clone; the origin project runs on the kit instead of its own copies. Each needs its evidence named in the CHANGELOG. None of the four is met today.
+**What v1.0 needs** (it is a decision, not the number after v0.9): the driver has run real model lanes from this kit; memory is whole; someone other than the author has followed the quick start from a fresh clone; the origin project runs on the kit instead of its own copies. Each needs its evidence named in the CHANGELOG. None of the four is met today: memory is in the kit, but not yet checked as a release.
 
 Full version history and check records: `CHANGELOG.md`.
 

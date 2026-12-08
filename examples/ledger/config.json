@@ -1,0 +1,9 @@
+{
+  "root": ".",
+  "ledger": "LEDGER.md",
+  "archive": "ledger_archive",
+  "home": "../tide-clock-home",
+  "user": "user",
+  "roles": ["planner", "builder", "checker"],
+  "prefixes": {"ask": "A", "ruling": "R", "decision": "V", "park": "P"}
+}

@@ -1,4 +1,4 @@
-TASK (builder role, <LOCAL lane | Claude>, <attended | unattended until <date>>): implement card <ID> exactly as written below; that card only, then STOP.
+TASK (builder role, <LOCAL lane | paid model>, <attended | unattended until <date>>): implement card <ID> exactly as written below; that card only, then STOP.
 
 # Builder prompt <ID> (card: <path>) · maker <who> · checked by <who>, <date>
 

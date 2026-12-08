@@ -3,7 +3,7 @@
 Every case runs from a temp folder whose path contains a space (L-25). Cases that need POSIX or Windows print SKIP
 on the other system; a SKIP is not a pass and is not counted as one.
 """
-import os, subprocess, sys, tempfile, time
+import atexit, os, shutil, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(HERE, "..", "tools", "run_lane.example.py")
@@ -18,8 +18,23 @@ time.sleep(120)
 '''
 
 
+# Every folder of this run, and of the processes it starts, is made in one folder that is removed at the end, pass or fail.
+BASE = tempfile.mkdtemp(prefix="wrightcrew run lane ")   # a space in the path
+tempfile.tempdir = os.environ["TMP"] = os.environ["TEMP"] = os.environ["TMPDIR"] = BASE
+
+
+def clean():
+    for _ in range(50):   # Windows: a process that was just killed may hold its folder for a moment
+        shutil.rmtree(BASE, ignore_errors=True)
+        if not os.path.exists(BASE): return
+        time.sleep(0.2)
+
+
+atexit.register(clean)   # also after Ctrl+C or an error outside the cases
+
+
 def sandbox():
-    return tempfile.mkdtemp(prefix="wrightcrew run lane ")   # a space in the path
+    return tempfile.mkdtemp(prefix="lane ")
 
 
 def run_runner(d, cmd, timeout_s=60, env=None, wait=90):
@@ -101,13 +116,21 @@ def t_stop_kills_agent():   # I6 (POSIX): the driver's kill of the runner must a
         if D.pid_alive(cpid): os.kill(cpid, 9)
 
 
+def t_nothing_left():   # runs last: no temp folder of this run stays behind
+    assert os.listdir(BASE), "the cases did not use the folder of this run"
+    clean()
+    left = [x for x in os.listdir(os.path.dirname(BASE)) if x == os.path.basename(BASE)]
+    assert len(left) == 0, f"{len(left)} temp folder(s) left: {left}"
+
+
 results = []
 for name, f in [("B1 .cmd shim starts via PATHEXT (Windows)", t_cmd_shim),
                 ("B1 missing command: rc 127 and the reason in the log", t_missing_command),
                 ("L-21 timeout kills the agent's child (rc 124)", t_timeout_kills_tree),
                 ("L-25 paths with spaces", t_space_in_paths),
                 ("agent exit code passes through", t_agent_rc_passes_through),
-                ("I6 driver stop ends the agent too (POSIX)", t_stop_kills_agent)]:
+                ("I6 driver stop ends the agent too (POSIX)", t_stop_kills_agent),
+                ("0 temp folders left after the run", t_nothing_left)]:
     try:
         r = f(); results.append((r or "ok", name))
     except AssertionError as e: results.append(("FAIL", f"{name}: {e}"))

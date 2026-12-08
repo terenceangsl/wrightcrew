@@ -1,0 +1,7 @@
+{
+  "root": "../tide-clock-memory",
+  "sources": [
+    {"name": "notes", "path": "notes", "reader": "notes", "kind_map": {"lesson": "lesson", "statement": "statement"}}
+  ],
+  "aka": "aka.tsv"
+}

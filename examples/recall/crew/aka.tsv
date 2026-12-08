@@ -1,6 +1,6 @@
 # Stored "also called" phrases (synthetic): id<TAB>phrase, phrase, phrase. At most 3 phrases, at most 6 words each,
 # everyday words the record does not use. A person reads this file's diff before it is committed.
-# Written blind by a small model (Claude Haiku) from the record texts only, never the questions; used as is.
+# Written blind by a small model from the record texts only, never the questions; used as is.
 RUL-3	lossless sound file type, audio format to use, compressed audio not allowed
 RUL-6	AI cost ceiling, maximum money allowed, cost cap per month
 LS-4	clock off by an hour, wrong hour showing, daylight saving time mixup

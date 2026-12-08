@@ -303,6 +303,56 @@ def t_i2_leak_scan_no_silent_gap():
         assert rc == 1 and "paraffin" not in out, (rc, out)
 
 
+def t_leak_scan_one_pattern():
+    """A clean file costs one search. The combined pattern finds exactly what the walk by line and term finds."""
+    with tempfile.TemporaryDirectory() as d:
+        terms = ["paraffin", "lamp oil", "a.b", "(x)", "oil", "c++", "\u00c9clair", "x|y"]
+        write(d, "outside/terms.txt", "\n".join(terms) + "\n")
+        write(d, "p/clean.txt", "paraffins lamp  oily aXb x y\nlamp\noils\n" * 50)
+        write(d, "p/dirty.txt", "LAMP OIL\nparaffin,a.b\n(x) c++\n\u00e9clair\nx|y\x0bparaffin\n")
+        cfg = {"root": os.path.join(d, "p"), "terms_file": os.path.join(d, "outside", "terms.txt")}
+        calls, real = [], cli.word_re
+
+        class Counted:
+            def __init__(self, *w):
+                self.w, self.p = w, real(*w)
+
+            def search(self, text):
+                calls.append((len(self.w), text))
+                return self.p.search(text)
+
+        cli.word_re = Counted
+        try:
+            out, ok = cli.leak_scan(cfg)
+        finally:
+            cli.word_re = real
+        assert sum("paraffins" in t for _, t in calls) == 1, "a clean file is searched once"
+        got = sorted(x for x in out if x.startswith("LEAK:"))
+        want = sorted("LEAK: dirty.txt:%d term #%d" % x for x in ((1, 2), (1, 5), (2, 1), (2, 3), (3, 4), (3, 6), (4, 7), (5, 8), (6, 1)))
+        assert got == want and not ok, (got, want)
+        write(d, "outside/terms.txt", "# nothing here\n")
+        out, ok = cli.leak_scan(cfg)
+        assert ok and out == ["leak scan: 0 hit(s), 0 term(s), 2 file(s), 0 not scanned (0 binary, 0 unreadable)"], out
+
+
+def t_leak_scan_git_timeout():
+    with tempfile.TemporaryDirectory() as d:
+        write(d, "outside/terms.txt", "paraffin\n")
+        c = profile(d, {"terms_file": "../outside/terms.txt"})
+        real = subprocess.run
+
+        def slow(argv, *a, **kw):
+            raise subprocess.TimeoutExpired(argv, kw["timeout"])
+
+        subprocess.run = slow
+        try:
+            rc, out, err = run(["--config", c, "check"])
+        finally:
+            subprocess.run = real
+        assert "leak scan: git did not list the files within 60 s; every file under the root is scanned instead" in out.splitlines(), out
+        assert rc == 1 and "LEAK: rules.md:3 term #1" in out and "Traceback" not in out + err, (rc, out, err)
+
+
 def t_i3_docs_say_read_side_in_kit():
     stale = ("the code is not in the kit yet", "no change to the kit's code", "A design only")
     for rel in ("README.md", "docs/guidance.md", "CHANGELOG.md", "docs/retrieval.md"):
@@ -837,6 +887,8 @@ for n, f in [("record: one-line text, the per-record codes", t_record_checks),
              ("m1 the rare word outranks the common one (idf pinned)", t_m1_idf_pinned),
              ("m2 both examples fail under flat weights, reversed authority, 40 %", t_m2_examples_discriminate),
              ("m3 the whole id is a searchable token", t_m3_id_is_a_token),
+             ("leak scan: one search for a clean file, the same hits as the walk by line and term", t_leak_scan_one_pattern),
+             ("leak scan: git taking too long is one clear line, and every file is scanned", t_leak_scan_git_timeout),
              ("m4 terms file: refused as a source and inside the git repo", t_m4_terms_file_guard),
              ("m5 get --public never names a private replacement", t_m5_get_public_hides_private_chain),
              ("m9 inside() refuses when unsure", t_m9_inside_refuses_when_unsure),

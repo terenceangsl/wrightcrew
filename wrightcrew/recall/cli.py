@@ -59,6 +59,9 @@ STEM_MIN = 3
 ES_AFTER = ("s", "x", "z", "ch", "sh")
 
 
+GIT_WAIT = 60  # seconds for one git command
+
+
 class Refused(Exception):
     pass
 
@@ -143,7 +146,7 @@ def git_top(folder):
     """The work-tree top of the git repo holding folder, or "" when it is not in one."""
     try:
         r = subprocess.run(["git", "-C", folder, "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                           timeout=60)
+                           timeout=GIT_WAIT)
         return r.stdout.strip() if r.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -358,8 +361,9 @@ def cut(lines, budget):
     return out
 
 
-def word_re(w):
-    return re.compile(r"(?<![A-Za-z0-9_])" + re.escape(w) + r"(?![A-Za-z0-9_])", re.I)
+def word_re(*words):
+    """Any of the words, as a whole word, in any case."""
+    return re.compile(r"(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(w) for w in words) + r")(?![A-Za-z0-9_])", re.I)
 
 
 def raw_tier(cfg, phrasings, cap=5):
@@ -423,18 +427,22 @@ def cmd_find(a, cfg, recs):
 
 
 def scan_files(root):
-    """The files to scan: git's tracked and untracked-not-ignored files under root when root is in a git work tree, else every file under it."""
+    """(files to scan, note): git's tracked and untracked-not-ignored files under root when root is in a git work tree,
+    else every file under it. note is a line to print when git took too long, else ""."""
+    note = ""
     try:
-        r = subprocess.run(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], capture_output=True, timeout=60)
+        r = subprocess.run(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], capture_output=True, timeout=GIT_WAIT)
         if r.returncode == 0:
-            return [os.path.join(root, *p.split("/")) for p in r.stdout.decode("utf-8", "replace").split("\0") if p]
+            return [os.path.join(root, *p.split("/")) for p in r.stdout.decode("utf-8", "replace").split("\0") if p], note
+    except subprocess.TimeoutExpired:
+        note = "leak scan: git did not list the files within %d s; every file under the root is scanned instead" % GIT_WAIT
     except (OSError, subprocess.SubprocessError):
         pass
     out = []
     for d, dirs, files in os.walk(root):
         dirs[:] = [x for x in dirs if x != ".git"]
         out.extend(os.path.join(d, f) for f in files)
-    return sorted(out)
+    return sorted(out), note
 
 
 def decode_text(data):
@@ -463,7 +471,10 @@ def leak_scan(cfg):
     except OSError:
         return ["leak scan: the terms file cannot be read: check not passed"], False
     pats = [(n, word_re(t)) for n, t in terms]
-    out, files, hits, unread, binary = [], scan_files(cfg["root"]), 0, 0, 0
+    # one pattern for all terms tests a whole file once; the walk by line and term below runs only on a file with a hit
+    any_term = word_re(*[t for _, t in terms])
+    files, note = scan_files(cfg["root"])
+    out, hits, unread, binary = [note] if note else [], 0, 0, 0
     if cfg.get("aka") and os.path.exists(cfg["aka"]):  # the phrase file is scanned even when git ignores it
         seen = {os.path.normcase(os.path.realpath(f)) for f in files}
         if os.path.normcase(os.path.realpath(cfg["aka"])) not in seen:
@@ -481,6 +492,8 @@ def leak_scan(cfg):
         if text is None:
             binary += 1
             out.append("NOT SCANNED: %s (binary)" % name)
+            continue
+        if not terms or not any_term.search(text):
             continue
         for ln_no, ln in enumerate(text.splitlines(), 1):
             for n, p in pats:
@@ -500,7 +513,7 @@ def published(path):
         return None
     try:
         r = subprocess.run(["git", "-C", top, "check-ignore", "-q", "--", os.path.abspath(path)],
-                           capture_output=True, timeout=60)
+                           capture_output=True, timeout=GIT_WAIT)
         return r.returncode != 0
     except (OSError, subprocess.SubprocessError):
         return True

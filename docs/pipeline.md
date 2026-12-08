@@ -18,12 +18,12 @@ All state lives in **one file**, `.wrightcrew/run/queue.json`, and it is changed
 - Write the builder prompt (`templates/builder_prompt.md`), with every anchor re-measured.
 - Add it as `draft`:
   ```
-  driver.py add <ID> builder <prompt.md> --state draft --maker sonnet
+  driver.py add <ID> builder <prompt.md> --state draft --maker small-model
   ```
 
 ## 2. Check (a fresh session, never the maker)
 - Produce `templates/check_report.md`, with a verdict per item.
-- **RELEASE**: `driver.py set-state <ID> queued --checker opus`.
+- **RELEASE**: `driver.py set-state <ID> queued --checker large-model`.
 - **MUST-FIXES**: they go back to the *maker*, who applies them, then a re-check of the changed lines.
 - **HOLD**: the item stays `draft` or goes to `hold`, with a note.
 
@@ -47,7 +47,7 @@ All state lives in **one file**, `.wrightcrew/run/queue.json`, and it is changed
 
 ## 4. Review (per landing, automatic)
 - If `review_after_builder` is on, every `landed` item gets a **review item** queued at the front: a read-only
-  checker lane, or a Claude reviewer, that looks at that card's commits (`templates/review_prompt.md`).
+  checker lane, or a reviewer model, that looks at that card's commits (`templates/review_prompt.md`).
 - The review covers the card's **whole commit range** (code plus record commits). A report whose first line is `CLEAN` marks
   the card `reviewed`; `FINDINGS (n)` leaves it `landed` with a note pointing at the report.
 - Turning a finding into a fix card is done **by hand** (mentor or planner, then a checker). Fixing within the hour beats an

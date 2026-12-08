@@ -9,7 +9,7 @@ it measured, and what went wrong while it was built. Every number here was measu
 are known.
 
 **Status.** This is a design with its measurements. The tools described ran in the origin project from 2026-11-23.
-The read side (records, readers, get/find/check/test) is now in this kit as config-driven code; the gate is not.
+The read side (records, readers, get/find/check/test) and the gate are now in this kit as config-driven code.
 See sections 12 and 13 at the end.
 
 ## 1. The failure that started it (2026-11-23)
@@ -89,11 +89,11 @@ One record is one stored fact. Records are built by small readers from the files
 
 | Field | Meaning | Example |
 |---|---|---|
-| `id` | the natural key of the home file | `R151`, `A-0128`, `note:<name>` |
+| `id` | the natural key of the home file | `R-0001`, `A-0001`, `note:<name>` |
 | `kind` | ruling, ask, decision, park, statement, lesson, case, canon, role | `ruling` |
 | `time` | when it was said or decided | `2026-11-17 14:02` |
 | `text` | at most 600 characters, one line | |
-| `src` | where the proof is: `path:line`, a session id and time, or a commit | `docs/USER_RULINGS.md:255` |
+| `src` | where the proof is: `path:line`, a session id and time, or a commit | `notes/rulings.md:12` |
 | `privacy` | `public`, `session` (usable in a session, never in a card or a worker's prompt) or `private` | |
 | `status` | `live` or `superseded`, with the id that replaced it | |
 | `home` | the file that owns the fact | `docs/LEDGER.md` |
@@ -217,7 +217,7 @@ running, nothing to install. What was built instead has two halves, and it needs
   using words that are not already in its text. They are stored beside the index, outside the repo, and searched
   like the record's own text.
 
-**Who writes those phrases: the smallest model.** They were written by Claude Haiku, the smallest model of its
+**Who writes those phrases: the smallest model.** They were written by a small model, the smallest of its
 family, from its own general knowledge of how people name things. No embedding model, no vector store and no
 fine-tuning is involved; the search is still plain keyword matching. The model's knowledge of synonyms is used once,
 when a record is stored, and not on every query. Say this plainly to anyone who uses the result: the vocabulary is
@@ -334,13 +334,16 @@ test). An optional phrase file (config key `aka`) gives records up to three "als
 like their own words; `find` prints the reword line on a weak result; `check` checks the phrase file; `test` counts
 the reworded rows found only by a phrase. In each example, three reworded questions share no word with their answer:
 both examples fail `test` without their phrase file and pass with it. The example phrases were written blind by
-a small model (Claude Haiku) from the record texts only and used as is; the questions and their phrasings were
+a small model from the record texts only and used as is; the questions and their phrasings were
 written by the maker, who had seen the records. The kit does not write the phrases: a model
 or a person writes the file, and a person reads its diff (section 13).
 
+**Also in the kit (unreleased, [RECALL-PORT-4]): the gate for memory changes** (section 8): `wrightcrew/gate/`, described
+in `docs/gate.md`. The user's yes comes from the kit's ledger (`docs/ledger.md`). The read side itself never writes a
+record.
+
 Not in the kit yet:
 
-- **The gate for memory changes** (section 8). The read side never writes a record.
 - **A stored index.** Records are rebuilt from the home files on every run, which is quick at example size; an index
   file (outside the repo, since it holds private records) is for when that gets slow.
 - **Typed links between records** (same incident, caused by, replaced by) and following them at search time.
@@ -430,7 +433,8 @@ prompt to start from (the prompt used in section 7 is not quoted there, so this 
 > everyday words, and words the record does not already use. One line per record: `id<TAB>phrase, phrase, phrase`.
 
 - The writer sees the records only, never the test questions; otherwise `test` measures the writer's memory.
-- A person reads the phrase file's diff before it is committed, as for any memory change (section 8). The words are
+- A person reads the phrase file's diff before it is committed, as for any memory change (section 8). For phrases kept
+  outside the repo, use the gate (`docs/gate.md`). The words are
   model-written, and a model can name a thing wrongly.
 - Leave phrases off one-off task lines. In section 7, generic phrases on two one-off records pushed the right answer
   of an old direct question out of the top three.
