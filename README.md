@@ -152,7 +152,7 @@ The local model server can be any that exposes an OpenAI-style endpoint (llama.c
 
 ## Status
 
-v0.6.0 (lessons up to L-65), 2026-12-09, is the newest release: the driver, the templates, the demo and the memory part (look-up, ledger and gate). Unreleased since then: one CI fix (CHANGELOG).
+v0.6.0 (lessons up to L-65), 2026-12-09, is the newest release: the driver, the templates, the demo and the memory part (look-up, ledger and gate). Unreleased since then: one CI fix and six diagrams in the docs (CHANGELOG).
 
 - **New in v0.6.0:** the memory look-up package `wrightcrew/recall/` with two synthetic example profiles, `docs/retrieval.md`, the ledger package `wrightcrew/ledger/` with an example and `docs/ledger.md`, the gate package `wrightcrew/gate/` with an example and `docs/gate.md`, `docs/memory-hook.md`, lessons L-57 and later, and a CI fix. No behaviour change to `wrightcrew/driver.py` (one comment line).
 - **Checked.** v0.4.0 was checked by fresh sessions of a large reviewer model on 2026-11-01, 2026-11-07 and 2026-11-08; v0.5.0 was checked by a fresh session of a mid-size reviewer model on 2026-11-11, PASS WITH FIXES (CHANGELOG). The parts of v0.6.0 were checked by fresh sessions of a large reviewer model from 2026-11-29 to 2026-12-08 (the gate in five rounds; the last found 0 Critical, 1 Important, 6 Minor); the fixes for that last round were read by the lead and not checked again by a fresh session (CHANGELOG).

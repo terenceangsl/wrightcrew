@@ -88,13 +88,15 @@ flowchart TD
     K -->|yes| G["get: exact look-up"]
     K -->|no| S1["find: 3 to 6 words"]
     S1 --> R1{"A full hit?"}
-    G --> A["Answer with the id and its source"]
+    G --> F{"Is the id found?"}
+    F -->|yes| A["Answer with the id and its source"]
+    F -->|"no"| S1
     R1 -->|yes| A
     R1 -->|"partial or nothing"| W["Partial hits are labelled PARTIAL. Raw user words, if configured, are labelled RAW"]
     W --> S2["find again with five short phrasings"]
     S2 --> R2{"A full hit?"}
     R2 -->|yes| A
-    R2 -->|no| N["Say that nothing was found. That is an answer"]
+    R2 -->|no| N["Say that nothing was found. That is an answer. The exception: a PARTIAL or RAW line that clearly answers"]
 ```
 
 ## 3. Ten rules
@@ -327,6 +329,7 @@ sequenceDiagram
     Agent->>Ledger: add decision, naming the batch and digest
     Agent-->>User: shows the list and asks
     User->>Ledger: types the answer, the inbox saves it
+    Note over User,Gate: on a no the agent rejects the batch and nothing is written.<br/>On a yes except, the agent runs summary again with the except list and asks again.<br/>The steps below are for a yes
     Agent->>Ledger: decide, quoting the user's words
     Agent->>Gate: apply, with the batch and the decision
     Gate->>Ledger: is the yes proven now, for exactly this list?

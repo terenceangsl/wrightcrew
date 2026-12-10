@@ -1,8 +1,9 @@
 # Changelog
 
 ## Unreleased
-CI config only.
+CI config and docs; no code change.
 - **CI ([CI-FIX-2]):** the release-check job fetches the tags again before it runs. The run started by the v0.6.0 tag (2026-12-09) failed in that job while the run on main for the same commit passed all five jobs: on a tag run the checkout step leaves the tag without its tag object, and the release check then reads an annotated tag as a lightweight one (reproduced in a fresh clone).
+- **Diagrams ([DOCS-DIAGRAMS-1], [DOCS-DIAGRAMS-2]):** six Mermaid diagrams: the crew flow in the README; the item states in `docs/pipeline.md`, in place of the text drawing; the memory tiers, the path of one question and the gate's steps in `docs/retrieval.md` (sections 2 and 8), with a pointer from `docs/gate.md`; the four hook events in `docs/memory-hook.md`, each marked as in the kit or not. [DOCS-DIAGRAMS-2] adds three things the first drawings left out: `get` on an unknown id goes on to `find`; after the second search a PARTIAL or RAW line may still answer; the gate's no.
 
 ## v0.6.0 (2026-12-09; the whole memory part: look-up, ledger and gate. Each part was checked by fresh sessions, 2026-11-29 to 2026-12-08; the gate in five rounds, the last with 0 Critical, 1 Important, 6 Minor; the fixes for that last round were read by the lead, not checked again by a fresh session)
 Docs, CI config, and the memory part: the read-side retrieval package, the ledger package and the gate package; no behaviour change to `wrightcrew/driver.py` (one comment line).
