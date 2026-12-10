@@ -36,6 +36,30 @@ The settings line adds `; exit 0` behind it, so the result is still 0 when Pytho
 The price of that rule is silence: a broken hook looks like a quiet one. So each real call also writes one line to a
 "fired" log (time, event, session). Look there and in the error log to see whether the hook works.
 
+The four moments in order. Only the user-message step is in the kit (section 8).
+
+```mermaid
+sequenceDiagram
+    participant H as Harness
+    participant K as Hook
+    participant D as Files on disk
+    participant S as Session
+    H->>K: session start, resume, or start after compaction
+    K->>D: refresh the measured status, read the open ledger lines
+    K-->>S: the start page, at most 9,000 bytes
+    Note over K,S: not in the kit
+    H->>K: user message
+    K->>D: save the message to the inbox
+    K-->>S: a reminder of earlier messages not logged yet
+    Note over K,S: in the kit
+    H->>K: end of a turn
+    K->>D: write the list of unlogged messages
+    Note over K,D: not in the kit
+    H->>K: before compaction
+    K->>D: refresh the measured status, log the compaction
+    Note over K,D: not in the kit
+```
+
 ### 2.1 Session start, and start after compaction
 
 1. Arm a timer first, before anything is read. At 8.5 s it ends the helpers, prints the "cut" line and exits 0.

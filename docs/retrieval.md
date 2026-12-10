@@ -59,6 +59,44 @@ What this design is, in common terms:
 What it is not: there is no vector database and no embedding model. Embeddings are held back as a measured fallback
 (section 7). The reasons: results from a keyword search can be explained in one line, and they need no extra service.
 
+**Three tiers, by cost.** A session always has the first, searches the second, and falls back to the third.
+
+```mermaid
+flowchart TD
+    subgraph T1["1. Always in front of the session (design, not in the kit)"]
+        SP["Start page: how to search, the plan, measured status, open ledger lines"]
+    end
+    subgraph T2["2. Searched on demand (in the kit)"]
+        LG["Ledger: asks and decisions"]
+        RU["Rulings: the user's words"]
+        LS["Lessons"]
+        NT["Notes, written through the gate"]
+        AK["Each record may carry up to 3 also-called phrases"]
+    end
+    subgraph T3["3. Raw fallback (in the kit)"]
+        RW["The user's raw words, labelled RAW, not a record"]
+    end
+    T1 -->|"a question comes up"| T2
+    T2 -->|"no full hit"| T3
+```
+
+**The path of one question.**
+
+```mermaid
+flowchart TD
+    Q["A question arrives"] --> K{"Is the id known?"}
+    K -->|yes| G["get: exact look-up"]
+    K -->|no| S1["find: 3 to 6 words"]
+    S1 --> R1{"A full hit?"}
+    G --> A["Answer with the id and its source"]
+    R1 -->|yes| A
+    R1 -->|"partial or nothing"| W["Partial hits are labelled PARTIAL. Raw user words, if configured, are labelled RAW"]
+    W --> S2["find again with five short phrasings"]
+    S2 --> R2{"A full hit?"}
+    R2 -->|yes| A
+    R2 -->|no| N["Say that nothing was found. That is an answer"]
+```
+
 ## 3. Ten rules
 
 1. **One home per fact, one writer per home.** Words in the rulings file, status in the ledger. Everything else cites
@@ -272,6 +310,32 @@ Faults were found in rounds 1, 2, 3, 4, 6, 7, 8, 9 and 10: nine of eleven.
 
 The ruling from round 11 stands: **supervised use, with a person reading the summary, is fine. Unattended use by
 agents is not.** The tool cannot know who typed the yes, so an agent alone could approve its own batch.
+
+**The order of the steps is the guard.** The question is in the ledger before the user answers, and `apply` checks the yes again each time it runs.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Agent
+    participant Gate
+    participant Ledger
+    participant Memory as Notes and phrases
+    Agent->>Gate: propose add, aka or remove
+    Note over Gate: candidates wait, nothing is written
+    Agent->>Gate: summary
+    Gate-->>Agent: the list, a batch id and its digest
+    Agent->>Ledger: add decision, naming the batch and digest
+    Agent-->>User: shows the list and asks
+    User->>Ledger: types the answer, the inbox saves it
+    Agent->>Ledger: decide, quoting the user's words
+    Agent->>Gate: apply, with the batch and the decision
+    Gate->>Ledger: is the yes proven now, for exactly this list?
+    alt proven
+        Gate->>Memory: write the approved changes
+    else not proven
+        Gate-->>Agent: REFUSED, nothing written
+    end
+```
 
 ## 9. Privacy
 

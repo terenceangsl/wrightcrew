@@ -6,6 +6,24 @@ Wrightcrew comes out of a real software project built since September 2026 by a 
 
 **Where it stands.** The driver, the example runner, the lane-log summariser, and the memory part (look-up, ledger and gate) are tested without a model (see Status). The driver has not yet driven a real model lane in this packaged form, so point it at a throwaway repo first.
 
+**The kit on one picture.**
+
+```mermaid
+flowchart TD
+    U["User: taste calls and the final say"]
+    M["Mentor: decides what changes and what must stay true"]
+    P["Planner: writes a small, exact card"]
+    C1["Checker, fresh session: checks the card"]
+    B["Builder, a cheaper model: builds from the card"]
+    C2["Checker, fresh session: reviews what landed"]
+    MEM[("Crew memory: ledger, searchable records, gate")]
+    U --> M --> P --> C1 --> B --> C2
+    C1 -->|must-fixes| P
+    C2 -->|findings| M
+    M <-->|"look up, write down"| MEM
+    U -->|"approves memory changes"| MEM
+```
+
 ## The idea: mentor and student
 
 A *wright* is a maker: a shipwright, a playwright, a wheelwright. Wrightcrew is a crew of makers where **every maker has a checker**.

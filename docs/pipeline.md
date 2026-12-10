@@ -1,11 +1,18 @@
 # The pipeline
 
-```
- draft ──check──▶ checked ──release──▶ queued ──driver──▶ running ──▶ landed ──review──▶ reviewed
-   ▲                │                                        │
-   └──must-fixes────┘                                        ├──▶ stopped  (CARD-CONFLICT: card flaw, 0 files changed)
-                                                             ├──▶ failed   (lane error / timeout / dirty tree)
- hold  (paused by the mentor)        parked (set aside for the user)
+```mermaid
+stateDiagram-v2
+    [*] --> draft
+    draft --> checked: check
+    checked --> draft: must-fixes
+    checked --> queued: release
+    queued --> running: driver
+    running --> landed: clean end, and for a builder a commit for the card
+    running --> stopped: CARD-CONFLICT, 0 files changed
+    running --> failed: lane error, timeout or dirty tree
+    landed --> reviewed: review says CLEAN
+    state "hold: paused by the mentor, from any state but running" as hold
+    state "parked: set aside for the user" as parked
 ```
 
 `checked` in the diagram is a bookmark, not a gate: the driver never reads it, and `set-state X checked` needs no proof. The proof of a check is the check report (`templates/check_report.md`). The driver's only gate is on `queued`: a builder item needs a named maker and a different named checker (L-12).

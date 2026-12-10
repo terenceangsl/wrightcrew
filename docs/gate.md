@@ -22,6 +22,8 @@ Three kinds of change go through it:
 It uses the two other parts of the memory tools: the ledger (`docs/ledger.md`) proves the yes, and the look-up
 (`wrightcrew/recall/`) finds what was written.
 
+The steps as a drawing: `docs/retrieval.md` section 8.
+
 ## 2. Try it
 
 From the folder that holds this kit (Python 3.9+). It makes one new folder, `gate-demo`, beside the kit; read it and
