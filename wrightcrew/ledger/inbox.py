@@ -4,7 +4,7 @@
   triage.jsonl    one row per triage mark: n, to (a ledger id or "none"); the last mark for a number counts
   spool/*.json    messages that met a busy inbox; the next add numbers them, so a message is never lost to a lock
 """
-import bisect, json, os, re, time
+import bisect, itertools, json, os, re, time
 
 from . import store
 from .config import MACHINE_TAGS, Refuse
@@ -12,6 +12,7 @@ from .config import MACHINE_TAGS, Refuse
 TEXT_MAX = 20000
 TWICE = 60  # seconds: the same text again within this time is one message that was captured twice
 QUOTE_WORDS, QUOTE_MAX = 3, 160
+SEQ = itertools.count()  # part of the sid: some clocks step slowly, so one process can read one time twice
 # Claude Code puts machine text through the same event as the user's messages. A message that starts like this was
 # written by a machine or a model. The config key not_user adds more.
 NOT_USER = ("<agent-message", "<task-notification", "<scheduled-task", "<side-sessions-event", "<ci-monitor-event",
@@ -194,7 +195,7 @@ def add(cfg, text, session="-", via="cli", wait=10.0):
     if not text:
         raise Refuse("this is not a message of the user (it is empty, or it starts like a system, task or agent text)")
     msg = {"ts": store.now().strftime(store.DATE_FMT), "session": str(session)[:8], "via": via, "text": text[:TEXT_MAX],
-           "sid": "%d_%d" % (time.time_ns(), os.getpid())}
+           "sid": "%d_%d_%06d" % (time.time_ns(), os.getpid(), next(SEQ))}
     if len(text) > TEXT_MAX:
         msg["cut"] = len(text)  # the full length, so a reader sees that the end is missing
     try:

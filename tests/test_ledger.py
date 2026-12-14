@@ -838,6 +838,26 @@ def t_inbox_damage_and_busy(b):
 
 
 @boxed()
+def t_inbox_one_tick(b):
+    """A coarse clock gives two messages of one process the same time: both are still saved, the spooled ones too."""
+    cfg = config.Config(b.cfg)
+    real = inbox.time.time_ns
+    held = real()
+    inbox.time.time_ns = lambda: held
+    try:
+        assert inbox.add(cfg, "the first message") == 1
+        assert inbox.add(cfg, "the second message") == 2
+        with store.Lock(cfg.home / "inbox.lock"):
+            assert inbox.add(cfg, "said while it was busy", wait=0.05) is None
+            assert inbox.add(cfg, "also said while it was busy", wait=0.05) is None
+        assert inbox.add(cfg, "the last message") == 5
+    finally:
+        inbox.time.time_ns = real
+    assert [r["text"] for r in inbox.rows(cfg)] == ["the first message", "the second message", "said while it was busy",
+                                                    "also said while it was busy", "the last message"]
+
+
+@boxed()
 def t_spool_number(b):
     """A spool file that brings its own number gets the next one like any other."""
     cfg = config.Config(b.cfg)
@@ -1739,6 +1759,7 @@ for n, f in [("add: ids, kinds, start status, a pipe becomes a slash", t_add),
              ("archive: a run that was cut is finished by the next one", t_archive_cut_short),
              ("inbox: numbered, append-only, triage beside it, outside the project", t_inbox),
              ("inbox: a damaged line, a busy inbox, a very long message", t_inbox_damage_and_busy),
+             ("inbox: two messages in one clock tick are both saved", t_inbox_one_tick),
              ("inbox: a spool file cannot choose its number", t_spool_number),
              ("inbox: a bad spool file is skipped and left in place, no traceback", t_spool_bad_files),
              ("proof: words inside or between machine blocks are not typed words", t_machine_blocks),
