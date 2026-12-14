@@ -47,7 +47,7 @@ In the origin project's first unattended week (October 2026) a local model ran 2
 | Pipeline: maker → checker → queue → build → review → landed or stopped | `docs/pipeline.md` | released |
 | Driver: runs queued lanes one at a time with no paid model in the loop | `wrightcrew/driver.py` | released, tested, not yet run on a real model |
 | Templates: cards, builder prompts, check reports, handoff entries, refill | `templates/` | released |
-| Lessons: each incident and the rule it produced | `docs/lessons.md` | L-01..L-68 |
+| Lessons: each incident and the rule it produced | `docs/lessons.md` | L-01..L-71 |
 | Guidance: training a local model with lessons, a recipe, gates and a scorecard | `docs/guidance.md` | released |
 | Memory, look-up side: records with a source, exact `get`, ranked `find`, `check`, `test` | `wrightcrew/recall/`, `docs/retrieval.md`, `examples/recall/` | v0.6.0 |
 | Memory, ledger: asks, rulings and user decisions as sealed lines; an inbox of the user's own messages that proves a yes | `wrightcrew/ledger/`, `docs/ledger.md`, `examples/ledger/` | v0.6.0 |
@@ -153,7 +153,7 @@ The local model server can be any that exposes an OpenAI-style endpoint (llama.c
 
 ## Status
 
-v0.6.0 (lessons up to L-65), 2026-12-09, is the newest release: the driver, the templates, the demo and the memory part (look-up, ledger and gate). Unreleased since then: one CI fix, one inbox fix, six diagrams in the docs, and the write-up of a known gap in the memory part (CHANGELOG).
+v0.6.0 (lessons up to L-65), 2026-12-09, is the newest release: the driver, the templates, the demo and the memory part (look-up, ledger and gate). Unreleased since then: one CI fix, one inbox fix, six diagrams in the docs, and two write-ups of what the memory part missed in the origin project (CHANGELOG).
 
 - **New in v0.6.0:** the memory look-up package `wrightcrew/recall/` with two synthetic example profiles, `docs/retrieval.md`, the ledger package `wrightcrew/ledger/` with an example and `docs/ledger.md`, the gate package `wrightcrew/gate/` with an example and `docs/gate.md`, `docs/memory-hook.md`, lessons L-57 and later, and a CI fix. No behaviour change to `wrightcrew/driver.py` (one comment line).
 - **Checked.** v0.4.0 was checked by fresh sessions of a large reviewer model on 2026-11-01, 2026-11-07 and 2026-11-08; v0.5.0 was checked by a fresh session of a mid-size reviewer model on 2026-11-11, PASS WITH FIXES (CHANGELOG). The parts of v0.6.0 were checked by fresh sessions of a large reviewer model from 2026-11-29 to 2026-12-08 (the gate in five rounds; the last found 0 Critical, 1 Important, 6 Minor); the fixes for that last round were read by the lead and not checked again by a fresh session (CHANGELOG).

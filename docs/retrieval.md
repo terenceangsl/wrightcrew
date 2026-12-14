@@ -563,9 +563,44 @@ not in the kit yet:
 What this will not solve: a wish that was never captured cannot be found, and a program cannot always tell a wish from a
 remark. The sample measures that error; it does not remove it.
 
+## 15. From a list of decisions to a comparison of features (2026-12-14)
+
+After section 14 the recorded decisions were sorted: about 1,200 of 1,300 got an outcome and about 110 were still without one.
+That made a long list, and the user could not use it and did not trust it. The user's question was another one: is the product better or worse than
+the first plan, and what is missing from which plan? A list of decisions does not answer that.
+
+So the origin project compared three sources per feature: the old plans (from before a redesign and from the redesign itself), the
+current plan, and the running product. Three sessions wrote the rows, a fourth session that had written none of them checked:
+
+| Result | Features |
+|---|---|
+| Compared, after removing 22 that two sessions had both counted | 275 |
+| Built as the old plan said / built another way / partly built | 68 / 51 / 29 |
+| Not built, still in the plan | 54 |
+| Lost: decided once, in no plan today, ended by nobody | 13, all but one from the plans before the redesign |
+| Parked in writing / ended by a decision / only an idea | 5 / 6 / 12 |
+| In the plan, but the product does not do it | 2 |
+| New since the old plan (15 of them not built yet) | 35 |
+| Better / worse / the same / only use can tell, of the 88 that differ | 18 / 9 / 3 / 58 |
+
+What the checks found:
+
+1. **"Lost" is easily said too often.** The makers called 20 features lost. The checker found 13; 5 were parked in
+   writing, and for at least 3 of these the makers had named the parking place themselves and still counted them as lost; 1 had been ended by a later choice of the user, and 1 had never been decided.
+2. **A part left out on purpose looked like a fault.** Two rows called a screen broken because its editor is missing.
+   The user had left that editor out of this milestone. Such a row would have put unwanted work into the plan.
+3. **"Done" was often said without good proof.** 240 decisions marked as done were read again: 124 had good proof, 103 were done but
+   needed a better proof, 11 were reported with a part missing (the check found 1 of these 11 complete after all, so 10)
+   and 2 were not done. In a new sample after that, 2 of 40 were still wrong.
+4. **A proof can come true too early.** A feature was split over four work cards, and its proof was a test file that the first
+   card creates. The progress list would have shown the whole feature as built after one card of four.
+
+Limits: one project, one day, rows written and checked by models. "Built" was mostly read in the code, not used by a
+person. In the blind sample 2 of 60 rows were in the wrong group. Of 25 random headings from the old documents 4 had no row.
+
 ## Limits of this page
 
-- One project, one machine (Windows 11), one week; section 14 was measured later, on one evening. Nothing here was measured on Linux or macOS.
+- One project, one machine (Windows 11), one week; sections 14 and 15 were measured later, on one evening and one day. Nothing here was measured on Linux or macOS.
 - The question set is small (40). Treat the scores as direction, not as a benchmark.
 - A fact that was never said in a captured session cannot be found by anything.
 - The gate proves that a process ran the approval command against the project's ledger. It does not prove who typed it.
