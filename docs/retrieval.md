@@ -10,7 +10,7 @@ are known.
 
 **Status.** This is a design with its measurements. The tools described ran in the origin project from 2026-11-23.
 The read side (records, readers, get/find/check/test) and the gate are now in this kit as config-driven code.
-See sections 12 and 13 at the end.
+See sections 12 and 13. Section 14 describes a gap found later: nothing tracked whether stored decisions were carried out.
 
 ## 1. The failure that started it (2026-11-23)
 
@@ -411,6 +411,7 @@ record.
 
 Not in the kit yet:
 
+- **A completeness check**: every decision has an outcome, and what has none is printed (section 14).
 - **A stored index.** Records are rebuilt from the home files on every run, which is quick at example size; an index
   file (outside the repo, since it holds private records) is for when that gets slow.
 - **Typed links between records** (same incident, caused by, replaced by) and following them at search time.
@@ -508,9 +509,63 @@ prompt to start from (the prompt used in section 7 is not quoted there, so this 
 - Re-run `test` with and without the phrase file: the score line says how many reworded rows were found only by a
   phrase, and the no-answer count must not drop.
 
+## 14. Stored is not the same as done (2026-12-13)
+
+The look-up was tested with one kind of question: does it return the right record when asked? It was never tested
+with the other kind: is there a decision that nobody has acted on? A search cannot answer that, because nobody
+searches for what they have forgotten.
+
+Until 2026-12-13 the origin project had no single list of all promised work for its current milestone. The first list
+was made that evening from the spec and the newest decisions. The same evening it was compared with all recorded
+decisions, and after that with the user's own words (typed messages, and quotes of them in the records):
+
+| Fact | Number |
+|---|---|
+| Recorded decisions read | 652 |
+| About the product and valid for the current milestone | 174 |
+| Of these, with at least one part missing from the list | 128 |
+| Single items missing from the list | 148: 138 parts of those decisions and 10 requests or fault reports (6 open, 4 closed as done) |
+| Their state in the first count | 107 built, 17 partly built, 24 not built |
+| Their state after a second session checked that count | about 114 built, 15 partly built, 19 not built |
+| Found afterwards by a search of the user's own words | 76 more features: 59 built, 7 partly built, 10 not built |
+| Blind sample after that, 100 random messages | 22 wishes; the search had missed 2 (9 %; on a sample this small, roughly 1 to 29 %) |
+
+"Built" means that the code was found, not that somebody watched it work. Not every item is a promise: some of the last
+group are loose ideas. The sample was read by the same session that did the search, so it was not fully blind. Not
+covered: 96 early decisions that have no line in the ledger, and 53 possible wishes that stayed unclear. The weakest
+spot: 1,145 messages that were already marked as logged were covered only through their ledger lines, not read again.
+
+What went wrong:
+
+1. **No link from a decision to its result.** A decision counted as settled once it was written down. The one
+   automatic report covered only decisions entered with the name of a file to change.
+2. **A conflict was settled without the user.** The user accepted that a feature should be on by default. It had been built as
+   off, and it stayed off. A later spec noticed the conflict and settled it as "off", citing a user decision that does not mention the
+   feature. Nobody asked the user. When it came up again, the user decided "on"; on 2026-12-14 that change was planned,
+   not yet built.
+3. **The first search was too narrow.** It read the spec, but only the decisions of the last few days, as its instructions
+   said. It failed three check rounds for other reasons and passed the fourth; no checker named that limit. The wider
+   search came after a remark by the user.
+4. **Too many open items.** About 750 lines were open. A warning about one of them is easy to overlook; that effect was
+   not measured.
+
+In the kit today: the ledger's `check` counts the user messages that nobody has logged and prints the first 20 numbers
+(`UNTRIAGED`), and it prints each decision whose named file is missing or was not changed since (`UNLANDED`; only for decisions entered with `--lands`). Planned,
+not in the kit yet:
+
+- **A completeness check.** Every decision has one outcome: in the work list, later, replaced by a newer decision, or
+  not about the product. Everything else is printed as unplaced, at every session start and before a release.
+- **Only the user removes an item.** A row dropped without a decision by the user is reported.
+- **Unreadable input is an error.** If a file is locked or damaged, the check says so and never reports "all clear".
+- **A blind sample.** Each week a fresh session reads random user messages again and counts the lost wishes. That gives
+  a miss rate instead of a feeling.
+
+What this will not solve: a wish that was never captured cannot be found, and a program cannot always tell a wish from a
+remark. The sample measures that error; it does not remove it.
+
 ## Limits of this page
 
-- One project, one machine (Windows 11), one week. Nothing here was measured on Linux or macOS.
+- One project, one machine (Windows 11), one week; section 14 was measured later, on one evening. Nothing here was measured on Linux or macOS.
 - The question set is small (40). Treat the scores as direction, not as a benchmark.
 - A fact that was never said in a captured session cannot be found by anything.
 - The gate proves that a process ran the approval command against the project's ledger. It does not prove who typed it.

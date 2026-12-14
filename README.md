@@ -47,16 +47,17 @@ In the origin project's first unattended week (October 2026) a local model ran 2
 | Pipeline: maker → checker → queue → build → review → landed or stopped | `docs/pipeline.md` | released |
 | Driver: runs queued lanes one at a time with no paid model in the loop | `wrightcrew/driver.py` | released, tested, not yet run on a real model |
 | Templates: cards, builder prompts, check reports, handoff entries, refill | `templates/` | released |
-| Lessons: each incident and the rule it produced | `docs/lessons.md` | L-01..L-65 |
+| Lessons: each incident and the rule it produced | `docs/lessons.md` | L-01..L-68 |
 | Guidance: training a local model with lessons, a recipe, gates and a scorecard | `docs/guidance.md` | released |
 | Memory, look-up side: records with a source, exact `get`, ranked `find`, `check`, `test` | `wrightcrew/recall/`, `docs/retrieval.md`, `examples/recall/` | v0.6.0 |
 | Memory, ledger: asks, rulings and user decisions as sealed lines; an inbox of the user's own messages that proves a yes | `wrightcrew/ledger/`, `docs/ledger.md`, `examples/ledger/` | v0.6.0 |
 | Memory, gate: a new note, a removal or new search phrases wait in a queue until the user has said yes to exactly that list | `wrightcrew/gate/`, `docs/gate.md`, `examples/gate/` | v0.6.0 |
 
-With these three the memory part is complete: look-up, ledger and gate. It has been run on its examples and tests only.
+These three make up the memory part: look-up, ledger and gate. It has been run on its examples and tests only. It does not yet check that every stored decision was carried out (`docs/retrieval.md` section 14).
 
 **Not in the kit yet** (see `docs/retrieval.md` section 12):
 - a stored index (records are rebuilt each run), typed links between records, a test case per lesson;
+- a check that every decision has an outcome (section 14);
 - unattended memory changes.
 
 The origin project's session start page and its memory-usage counter are not ported either; `docs/memory-hook.md` describes the start page.
@@ -152,12 +153,13 @@ The local model server can be any that exposes an OpenAI-style endpoint (llama.c
 
 ## Status
 
-v0.6.0 (lessons up to L-65), 2026-12-09, is the newest release: the driver, the templates, the demo and the memory part (look-up, ledger and gate). Unreleased since then: one CI fix and six diagrams in the docs (CHANGELOG).
+v0.6.0 (lessons up to L-65), 2026-12-09, is the newest release: the driver, the templates, the demo and the memory part (look-up, ledger and gate). Unreleased since then: one CI fix, six diagrams in the docs, and the write-up of a known gap in the memory part (CHANGELOG).
 
 - **New in v0.6.0:** the memory look-up package `wrightcrew/recall/` with two synthetic example profiles, `docs/retrieval.md`, the ledger package `wrightcrew/ledger/` with an example and `docs/ledger.md`, the gate package `wrightcrew/gate/` with an example and `docs/gate.md`, `docs/memory-hook.md`, lessons L-57 and later, and a CI fix. No behaviour change to `wrightcrew/driver.py` (one comment line).
 - **Checked.** v0.4.0 was checked by fresh sessions of a large reviewer model on 2026-11-01, 2026-11-07 and 2026-11-08; v0.5.0 was checked by a fresh session of a mid-size reviewer model on 2026-11-11, PASS WITH FIXES (CHANGELOG). The parts of v0.6.0 were checked by fresh sessions of a large reviewer model from 2026-11-29 to 2026-12-08 (the gate in five rounds; the last found 0 Critical, 1 Important, 6 Minor); the fixes for that last round were read by the lead and not checked again by a fresh session (CHANGELOG).
 - **Tested.** `tests/smoke_test.py`: 42 cases; `tests/test_run_lane.py`: 7 cases; `tests/test_lane_summary.py`: 5 cases; `tests/test_recall.py`: 49 cases; `tests/test_ledger.py`: 77 cases; `tests/test_gate.py`: 98 cases. No model is needed. `python tools/release_check.py` re-measures these numbers, the version and the lesson range; GitHub Actions runs the tests on Windows and Linux, Python 3.9 and 3.13.
 - **Not yet run for real.** The driver has not driven a real model lane in this generic form.
+- **Known gap, found 2026-12-13.** The memory answers questions; it does not check that every decision was carried out. When the origin project first made a full list of promised work, 148 older items that were in the records were not on it, and no tool had reported that. About three quarters were already built; the others were partly built or not built. The numbers and the planned check: `docs/retrieval.md` section 14.
 - **Limits.** The `--checker` guard is free text, so lanes are isolated by OS means (`docs/permissions.md`). Review findings become fix cards by hand. The ledger cannot know who is typing: an agent that writes to the inbox can forge a yes (`docs/ledger.md` section 5), and with it open the memory gate. The gate guards against mistakes, not against a hand that can write its folders or build its own config: a process that can write to the notes folder goes around it, and the gate does not judge whether a note is true (`docs/gate.md` section 7). The ledger and the gate have not been run on a real project's data in this form, and their tests have not run on Linux yet. The start page and the usage counter are not ported.
 
 **Planned next:** resume a lane's agent session when retrying a stopped card (L-22).
