@@ -1,6 +1,6 @@
 # Lessons: each incident and the rule it produced
 
-Source: the origin project (the software project Wrightcrew was extracted from), mainly the unattended week of 2026-10-11 to 10-19, and its later work up to 2026-12-13. Every figure comes from the author's private logs, reports and findings files. They are not shipped, so a stranger cannot re-check them; read each number as "as the author measured it at the time", and where a row says a figure was re-measured, that was done in the same private files.
+Source: the origin project (the software project Wrightcrew was extracted from), from 2026-10 to 2026-12: L-01 to L-34 from its first unattended week (10-11 to 10-19), the rest from later work. That work was agent-run with a user close by, who typed on 48 of the 49 days from 2026-11-04 to 12-22. In that time 57% of 3,404 maker and checker reports were finished 30 minutes or more after the user's last typed message, and 44% an hour or more; for 1,165 commits it was 51% and 37%. Every figure comes from the author's private logs, reports and findings files. They are not shipped, so a stranger cannot re-check them; read each number as "as the author measured it at the time", and where a row says a figure was re-measured, that was done in the same private files.
 
 | id | What happened | Rule |
 |---|---|---|
