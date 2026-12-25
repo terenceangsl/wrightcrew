@@ -8,7 +8,7 @@ TASK (builder role, <LOCAL lane | paid model>, <attended | unattended until <dat
 
 ## 1. Preconditions (if any fails: CARD-CONFLICT, zero product files changed, report why)
 - [ ] The guarded paths are clean: `git status --short <paths>` = 0 lines
-- [ ] The previous card landed (if ordered): `git log --oneline -30 | grep -F "[<PREV-ID>]"` ≥ 1
+- [ ] The previous card landed (if ordered): `git log --oneline -30 | grep -F "[<PREV-ID>]" | grep -v CARD-CONFLICT` ≥ 1 line (the planner's `test for <PREV-ID>` commit does not match)
 - [ ] Each anchor occurs exactly once (count with `grep -c -F '<anchor text>' <file>`):
   | file | anchor (exact text) | expected count | measured at <commit> line |
   |---|---|---|---|
@@ -25,16 +25,17 @@ For each edit: file, anchor (exact), replacement (exact), and how the lander ver
 Prefer an anchor-guarded script that refuses non-unique anchors and preserves line endings.
 
 ## 5. Proof
-- The new or changed probe: RED on the old code (show it), GREEN on the new (3 standalone runs).
+- **Acceptance test** `<path and command>`: the planner wrote it. It is not in your write set: never edit it. Run it before your first edit and show it RED; after the edit show it GREEN (3 standalone runs). If a correct change cannot make it pass: CARD-CONFLICT. (A card with no test names the cases to check by hand instead.)
+- Tests of your own are optional, under other names, in the write set.
 - **Snapshot:** right after GREEN, copy the live write-set files to `<work>/<id>/landed/`, record LANDED_MD5, and prove
   each one differs from its backup.
 - **Mutations M1..Mn:** apply each to a COPY, or to live and then restore **only from this card's `landed/`** after re-checking
   LANDED_MD5. Each must turn the named assert RED.
-- **Gate:** the suite's own line, N == M, with the same failing set as the baseline.
+- **Gate:** the suite's own line, N == M, with the same failing set as the baseline, except this card's acceptance test: it goes green, and you remove exactly its own line from the list of known failures, so N and M both drop by one. Change no other line of the list: waiting cards have their lines there.
 - Flag-OFF parity: <digest / probe>.
 
 ## 6. Commit (only after the gate is green)
-- Subject: `[<ID>] <what landed>, ships <ON|OFF>, probe <n/n>, gate <N==M>`
+- Subject: `[<ID>] <what landed>, ships <ON|OFF>, test <n/n>, gate <N==M>`
 - Commit exactly the write set, plus generated files the suite rebuilt, plus the green stamp. Never `git add -A`.
 
 ## 7. Stops

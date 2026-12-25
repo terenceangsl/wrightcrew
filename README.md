@@ -12,7 +12,7 @@ Wrightcrew comes out of a real software project built since September 2026 by a 
 flowchart TD
     U["User: taste calls and the final say"]
     M["Mentor: decides what changes and what must stay true"]
-    P["Planner: writes a small, exact card"]
+    P["Planner: problem first, then a small card and a test that fails"]
     C1["Checker, fresh session: checks the card"]
     B["Builder, a cheaper model: builds from the card"]
     C2["Checker, fresh session: reviews what landed"]
@@ -39,6 +39,8 @@ Most multi-agent kits assume the agents are good. Ours were not. And a session t
 
 In the origin project's first unattended week (October 2026) a local model ran 250 lane starts over 7 calendar days, 19 to 69 a day; about 30% were refill/docs lanes (L-22, L-34). Before the lane driver, the scheduled orchestrator did about 1 hour of model work in 7.5 hours (L-02). Most mistakes were stopped by a checker before a lane ran; some slipped through and were found by review afterwards (L-19). The project kept running unattended lanes after that week, for example about 60 lanes in 36 hours in November (L-46).
 
+**Four habits you can use without any of the code:** write the problem before the solution (`templates/plan_check.md`); have the planner write the test before the build, and do not let the builder edit it; let another session prove the result; give every record a lifetime (`docs/lifetimes.md`).
+
 ## What's in the box
 
 | Part | Where | State |
@@ -47,7 +49,7 @@ In the origin project's first unattended week (October 2026) a local model ran 2
 | Pipeline: maker → checker → queue → build → review → landed or stopped | `docs/pipeline.md` | released |
 | Driver: runs queued lanes one at a time with no paid model in the loop | `wrightcrew/driver.py` | released, tested, not yet run on a real model |
 | Templates: cards, builder prompts, check reports, handoff entries, refill | `templates/` | released |
-| Lessons: each incident and the rule it produced | `docs/lessons.md` | L-01..L-71 |
+| Lessons: each incident and the rule it produced | `docs/lessons.md` | L-01..L-72 |
 | Guidance: training a local model with lessons, a recipe, gates and a scorecard | `docs/guidance.md` | released |
 | Memory, look-up side: records with a source, exact `get`, ranked `find`, `check`, `test` | `wrightcrew/recall/`, `docs/retrieval.md`, `examples/recall/` | v0.6.0 |
 | Memory, ledger: asks, rulings and user decisions as sealed lines; an inbox of the user's own messages that proves a yes | `wrightcrew/ledger/`, `docs/ledger.md`, `examples/ledger/` | v0.6.0 |
@@ -87,7 +89,7 @@ Writing into memory has a gate. An agent proposes a note, a removal or new searc
 |---|---|---|---|
 | **User** | you | taste calls, final say, one-line vetoes | (nothing is off-limits) |
 | **Mentor / orchestrator** | a large model (interactive) | routes work, makes or approves decisions, runs the maker/checker loop | builds product code; checks its own deliverables |
-| **Planner** | a mid-size or large model, or a local docs lane | writes specs, cards and builder prompts | writes code |
+| **Planner** | a mid-size or large model, or a local docs lane | writes specs, cards, builder prompts and each card's acceptance test | writes product code |
 | **Builder** | a local LLM lane, or a small paid model | the ONLY writer of product code; backup → edit → verify → commit | adds features with no card; relitigates locked decisions |
 | **Checker** | a *fresh* session of a reviewer model | read-only verification of a maker's prompt or landing | edits what it checks; checks its own work |
 | **Auditor** | a *fresh* session of a reviewer model | read-only review of landed code → findings register | builds |
@@ -119,11 +121,11 @@ It builds a throwaway repo in that new folder, queues one card, and starts the r
 
 ## Quick start
 
-Requires Python 3.9+ and git. Run every command from **your project's root**.
+Requires Python 3.9+ and git. Run every command from **your project's root**. If your project is not a git repository yet, run `git init` and make a first commit.
 
 1. Copy `wrightcrew/`, `templates/`, `tools/`, `scripts/`, `tests/` and the whole `docs/` folder into your project. Copy `templates/AGENTS.md` to `AGENTS.md` in your project root and fill in its `<<like this>>` parts (the kit's own root `AGENTS.md` carries Wrightcrew's release rules; leave it behind). Start `docs/STATE.md` and `docs/goals.md` from the templates, and create an empty `docs/adr/` folder.
-2. Copy `wrightcrew.config.example.json` to `wrightcrew.config.json`. Set `guarded_paths` (your product code), the `runner` command (start from `tools/run_lane.example.py`), `health_url` (the driver waits while the server is down and never starts a lane against a dead server), and `deadline`. Add `.wrightcrew/` and `wrightcrew.config.json` to your `.gitignore`.
-3. Write cards with `templates/card.md` and builder prompts with `templates/builder_prompt.md`. Get each one checked by a fresh session (`templates/check_report.md`).
+2. Copy `wrightcrew.config.example.json` to `wrightcrew.config.json`. Set `guarded_paths` (your product code), the `runner` command (start from `tools/run_lane.example.py`), `health_url` (an address your model server answers when it is up; the driver waits while it is down and never starts a lane against a dead server), and `deadline`. Add `.wrightcrew/` and `wrightcrew.config.json` to your `.gitignore`.
+3. For a card with rules in it, first fill in `templates/plan_check.md`. Write the card (`templates/card.md`), its acceptance test and the builder prompt (`templates/builder_prompt.md`); keep them in plain files, for example under `cards/` and `prompts/`, with the filled plan check next to its card. Get each one checked by a fresh session: a new chat or agent session that did not write it, given the files and `templates/check_report.md`.
 4. Queue a checked prompt. A builder card needs a named maker AND a different named checker:
    ```
    python wrightcrew/driver.py add FIX-S02 builder prompts/fix_s02.md --state queued --maker small-model --checker large-model
@@ -133,7 +135,7 @@ Requires Python 3.9+ and git. Run every command from **your project's root**.
    ```
    python wrightcrew/driver.py run
    ```
-7. Watch it with `driver.py status`; end it with `driver.py stop`. After a crash: `driver.py recover`. After a builder failure streak: `driver.py reset-streak`. Before trusting any change to the driver, run `python tests/smoke_test.py` and `python tests/test_run_lane.py`.
+7. Watch it with `driver.py status`; end it with `driver.py stop`. After a crash: `driver.py recover`. After a builder failure streak: `driver.py reset-streak`. With `review_after_builder` on, every landing also gets a review lane (`docs/pipeline.md` section 4). Before trusting any change to the driver, run `python tests/smoke_test.py` and `python tests/test_run_lane.py`.
 
 The local model server can be any that exposes an OpenAI-style endpoint (llama.cpp's server, Ollama, LM Studio and vLLM are examples, not a tested list). The example runner and config are written for the [`pi`](https://pi.dev) agent's command line; change the `runner` command for another agent. Details, the driver lock and draft cards: `docs/pipeline.md` and `docs/permissions.md`.
 
@@ -142,6 +144,8 @@ The local model server can be any that exposes an OpenAI-style endpoint (llama.c
 - `docs/lessons.md`: every incident and the rule it produced. **Read this before your first unattended run.**
 - `docs/pipeline.md`: the lifecycle of a piece of work and the queue states.
 - `docs/roles.md`: each role's charter in detail.
+- [docs/resilience.md](docs/resilience.md): keeping the lead session right in a long run; patterns, mostly still being tried.
+- [docs/lifetimes.md](docs/lifetimes.md): when records may leave, and who says yes.
 - `docs/permissions.md`: an unattended run without stalls and without a blanket bypass.
 - `docs/budget.md`: pacing paid models.
 - `docs/guidance.md`: training a local model with guidance.
@@ -153,12 +157,12 @@ The local model server can be any that exposes an OpenAI-style endpoint (llama.c
 
 ## Status
 
-v0.6.0 (lessons up to L-65), 2026-12-09, is the newest release: the driver, the templates, the demo and the memory part (look-up, ledger and gate). Unreleased since then: one CI fix, one inbox fix, six diagrams in the docs, and two write-ups of what the memory part missed in the origin project (CHANGELOG).
+v0.6.0 (lessons up to L-65), 2026-12-09, is the newest release: the driver, the templates, the demo and the memory part (look-up, ledger and gate). Unreleased since then: one CI fix, one inbox fix, diagrams in the docs, two write-ups of what the memory part missed in the origin project, and the plan check, test-first, lifetime and long-run pages (CHANGELOG).
 
 - **New in v0.6.0:** the memory look-up package `wrightcrew/recall/` with two synthetic example profiles, `docs/retrieval.md`, the ledger package `wrightcrew/ledger/` with an example and `docs/ledger.md`, the gate package `wrightcrew/gate/` with an example and `docs/gate.md`, `docs/memory-hook.md`, lessons L-57 and later, and a CI fix. No behaviour change to `wrightcrew/driver.py` (one comment line).
 - **Checked.** v0.4.0 was checked by fresh sessions of a large reviewer model on 2026-11-01, 2026-11-07 and 2026-11-08; v0.5.0 was checked by a fresh session of a mid-size reviewer model on 2026-11-11, PASS WITH FIXES (CHANGELOG). The parts of v0.6.0 were checked by fresh sessions of a large reviewer model from 2026-11-29 to 2026-12-08 (the gate in five rounds; the last found 0 Critical, 1 Important, 6 Minor); the fixes for that last round were read by the lead and not checked again by a fresh session (CHANGELOG).
 - **Tested.** `tests/smoke_test.py`: 42 cases; `tests/test_run_lane.py`: 7 cases; `tests/test_lane_summary.py`: 5 cases; `tests/test_recall.py`: 49 cases; `tests/test_ledger.py`: 78 cases; `tests/test_gate.py`: 98 cases. No model is needed. `python tools/release_check.py` re-measures these numbers, the version and the lesson range; GitHub Actions runs the tests on Windows and Linux, Python 3.9 and 3.13.
-- **Not yet run for real.** The driver has not driven a real model lane in this generic form.
+- **Not yet run for real.** The driver has not driven a real model lane in this generic form. The kit has not yet been used on a second project.
 - **Known gap, found 2026-12-13.** The memory answers questions; it does not check that every decision was carried out. When the origin project first made a full list of promised work, 148 older items that were in the records were not on it, and no tool had reported that. About three quarters were already built; the others were partly built or not built. The numbers and the planned check: `docs/retrieval.md` section 14.
 - **Limits.** The `--checker` guard is free text, so lanes are isolated by OS means (`docs/permissions.md`). Review findings become fix cards by hand. The ledger cannot know who is typing: an agent that writes to the inbox can forge a yes (`docs/ledger.md` section 5), and with it open the memory gate. The gate guards against mistakes, not against a hand that can write its folders or build its own config: a process that can write to the notes folder goes around it, and the gate does not judge whether a note is true (`docs/gate.md` section 7). The ledger and the gate have not been run on a real project's data in this form, and their tests have not run on Linux yet. The start page and the usage counter are not ported.
 

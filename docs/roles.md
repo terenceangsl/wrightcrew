@@ -14,13 +14,15 @@ The final say. Taste calls (art, story, feel, balance), one-line vetoes, and sta
 
 ## Planner (a mid-size or large model, or a local "docs" lane)
 - Writes specs, cards and builder prompts (`templates/card.md`, `templates/builder_prompt.md`).
+- Writes each card's acceptance test before the build, tries it on a throwaway solution in a copy (deleted afterwards, never landed), and commits the test with its line on the list of known failures (`templates/card.md`).
 - Re-measures every anchor before handing over, and self-verifies (re-opens every cited file:line).
 - Slices work small: one card is one coherent change, landable in about 1 hour by a weak model. Starting numbers (the author's, a proposal): one file family, about 150 changed lines, at most 3 probes; split bigger work by layer (`templates/card.md`).
 - Never writes product code, never queues its own unchecked builder prompt as "queued" (it goes in as `draft`).
 
 ## Builder (a local LLM lane, or a paid model)
 - The **only** writer of product code. One builder at a time.
-- Follows the prompt exactly: backup, edit, verify (probe RED-before / GREEN-after, mutations, suite gate), then commit with `[CARD-ID]` first.
+- Follows the prompt exactly: backup, edit, verify (acceptance test RED-before / GREEN-after, mutations, suite gate), then commit with `[CARD-ID]` first.
+- Never edits the acceptance test. May add tests of its own under other names.
 - On a card it cannot satisfy: **CARD-CONFLICT**. It stops with zero product files changed and writes why. That is a success of discipline, not a failure.
 - Max 3 fix cycles; the same FAIL twice = hard stop and restore.
 

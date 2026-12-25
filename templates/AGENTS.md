@@ -35,11 +35,14 @@ See `docs/roles.md`. The short form:
 2. **Restore only from your own card's snapshot**, taken after GREEN, fingerprinted (md5), and re-checked before
    every restore. Never restore from an older card's folder or kit. (L-09)
 3. **Green gate or no claim.** The gate is the suite's own summary line (`N failing; allowlist = M`, N==M),
-   never a grep count, and with the same failing names as the baseline. (L-10, L-51)
+   never a grep count, and with the same failing names as the baseline, with one exception: the card's own acceptance test.
+   It is on the list of known failures (the allowlist) with the card id; the builder removes exactly that line, so N and M
+   both drop by one. No other line of the list changes. (L-10, L-51)
 4. **Card-conflict = stop.** If the card cannot be satisfied as written, stop with zero product files changed and
    report why. Do not bend the card. At most 3 fix cycles; the same FAIL twice = hard stop and restore.
 5. **New features ship OFF** behind a flag unless the card says otherwise. (L-14)
-6. **Every commit subject starts with the card id**: `[FIX-S02] ...`. The driver reads it.
+6. **Every commit subject starts with the card id**: `[FIX-S02] ...`. The driver reads it. One exception: the planner's test
+   commit is `test for FIX-S02: ...`, so it never counts as a landing.
 
 ## 5. Writing cards and prompts (planner)
 - **Re-measure every anchor** on the current disk, with line numbers, immediately before handing over. Code moves.
@@ -49,6 +52,8 @@ See `docs/roles.md`. The short form:
   measures them.
 - **Mutations must turn red for the stated reason**, not vacuously.
 - **Unit and live parity:** every timer states its unit and the live caller's tick.
+- **Write the acceptance test before the build** (`templates/card.md`). Commit it together with its line on the list of known
+  failures, marked with the card id. If you drop or park the card, remove both; if you re-issue it, re-mark the line.
 
 ## 6. Common discipline (all roles)
 1. **Premise check.** A claim you were handed is a hypothesis until you measure it.
