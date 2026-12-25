@@ -525,6 +525,7 @@ def t_status_names_dirty_files():   # I9/L-30: the driver does not clean a dirty
         open(os.path.join(d, "src", "a.txt"), "a").write("half edit\n")
         out = drv(d, "status").stdout
         assert "DIRTY" in out and "src/a.txt" in out and "git checkout" in out, f"status does not name the dirty file and the fix: {out!r}"
+        assert "restore from the card's backup first" in out and "known failures" in out, f"status does not say backup first, or why: {out!r}"
         assert open(os.path.join(d, "src", "a.txt")).read().endswith("half edit\n"),"something cleaned the tree"
     return with_repo("land", s)
 

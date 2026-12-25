@@ -6,7 +6,8 @@ TASK (planner role, docs only, refill): the queue is empty. Write the next build
    - `git log --oneline -30`;
    - the goal list `docs/goals.md` (start it from `templates/goals.md`).
    Never read the handoff log whole.
-2. For each `stopped` or `failed` item: read its lane log tail and stop entry. If a card flaw caused it, write a corrected card
+2. **First:** with two held cards waiting (`hold`, `maker=refill` in the status output), write no new card and stop.
+   Otherwise, for each `stopped` or `failed` item: read its lane log tail and stop entry. If a card flaw caused it, write a corrected card
    (`<ID>_r2`). **Park rule:** if a family has 2 stops, do not re-issue it; `set-state <ID> parked` with the reason.
 3. Pick the next 2 cards **in goal-list order**. Skip anything that landed, that already has a card waiting (`draft` or `hold`), or that needs a user taste call.
 4. Write each card (`templates/card.md`) and builder prompt (`templates/builder_prompt.md`):

@@ -514,7 +514,7 @@ def cmd_status(cfg):
     if dirty:
         files = [ln.split(None, 1)[1] for ln in dirty.splitlines() if len(ln.split(None, 1)) == 2][:10]   # guarded_dirty() strips the first line's leading space
         print("guarded paths DIRTY, builder lanes are blocked: " + ", ".join(files).encode("ascii", "replace").decode()
-              + "\n  fix (yours to do, the driver never cleans a tree, L-30): read `git diff`, then commit the work or `git checkout -- <paths>`")
+              + "\n  fix (yours to do, the driver never cleans a tree, L-30): read `git diff`, then commit the work, or restore from the card's backup first: `git checkout -- <paths>` alone can leave the card's line removed from the list of known failures")
     counts = {}
     for it in q["items"]: counts[it["state"]] = counts.get(it["state"], 0) + 1
     print("counts: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))

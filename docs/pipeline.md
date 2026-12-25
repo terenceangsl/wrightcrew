@@ -11,7 +11,7 @@ stateDiagram-v2
     running --> stopped: CARD-CONFLICT, 0 files changed
     running --> failed: lane error, timeout or dirty tree
     landed --> reviewed: review says CLEAN
-    state "hold: paused by the mentor (from any state but running), or a refill card waiting for its plan check" as hold
+    state "hold: paused by the mentor (from any state but running), or a refill card waiting for its acceptance test" as hold
     state "parked: set aside for the user" as parked
 ```
 
