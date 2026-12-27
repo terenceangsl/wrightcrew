@@ -13,7 +13,7 @@ A local model needed no fine-tuning to get better. What changed it was four writ
 ## Results (from the author's private logs; see the note above)
 - Code cards: checker findings fell from 4 Important + 3 minor, then 3 small (card 3) to 1 minor (card 5, the first clean code pass).
 - Art: hand-drawn screens mostly failed (dot grid, black trees, flat colour). Once a recipe existed, 5 of 5 zone screens passed all gates on the first try (findings file item 1). Separately, the local lanes then repeated one strong-model example for 7 zones, and one batch made 20 creature sprites in 31 min (item 2).
-- These are one project and one model family. Treat them as an existence proof, not a rate.
+- These are one project and one model family. Treat them as an existence proof, not a rate. A later test found no proven effect of showing lessons alone (`docs/rulebook.md`).
 
 ## The loop
 1. **Fail for real.** A checker or the user finds a defect in a landing.
@@ -21,6 +21,7 @@ A local model needed no fine-tuning to get better. What changed it was four writ
 3. **Make or update the recipe** with a strong model when the lane needs a method rather than a rule. Include one example at the bar.
 4. **Add or tighten a gate** so the same defect is caught automatically (see below).
 5. **Score the next lane** and compare with the trend.
+6. **Let rules leave again** when the file grows: `docs/rulebook.md`.
 
 ## The memory loop (new, lightly measured; extends L-53)
 Sessions forget, so the files must remember. The user found the mentor's memory getting worse (2026-11-07), and L-53 says to keep a state file; this loop keeps that file and the memory notes fed.

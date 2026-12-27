@@ -416,7 +416,7 @@ Not in the kit yet:
   file (outside the repo, since it holds private records) is for when that gets slow.
 - **Typed links between records** (same incident, caused by, replaced by) and following them at search time.
 - **A test case per lesson**, so a lesson is promoted when its test passes and retired when the test stops earning
-  its place. Without this, unattended promotion of lessons has no defence.
+  its place (not a protected rule, `docs/rulebook.md`). Without this, unattended promotion of lessons has no defence.
 - **Unattended memory changes.** Not allowed today (section 8).
 
 Known limits and choices of the read side:

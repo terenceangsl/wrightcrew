@@ -11,7 +11,8 @@ How to write a lesson (delete this comment in your copy)
 - "Check" must be something the lane can run or look at before it stops: a command, a probe, a question.
 - Only the orchestrator edits this file. A lane that learns something writes a proposal in its handoff entry;
   it never appends to this file itself (L-42).
-- Keep it short: every lane pays for its length in context. Merge lessons that share a rule; retire ones a gate now catches.
+- Keep it short: every lane pays for its length in context. Merge lessons that share a rule; retire ones a gate now catches
+  (how, and which ones never leave without a person: `docs/rulebook.md`).
 -->
 
 ## <PREFIX>1: <short name> (<card or finding id>, <date>)

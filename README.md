@@ -31,7 +31,8 @@ The demo writes into its own folder, `wrightcrew-demo`. Delete it when done.
 | A request or decision gets lost, or an agent claims your yes | A ledger and an inbox of your messages: your yes needs a quote from one; a hook saves them | code | `wrightcrew/ledger/`, `docs/ledger.md`, `docs/memory-hook.md` |
 | Nobody finds what was already known | A search over your records | code | `wrightcrew/recall/`, `docs/retrieval.md` |
 | Agents change their own memory | A memory gate: each change waits for your yes | code | `wrightcrew/gate/`, `docs/gate.md` |
-| The same mistake again | 72 lessons, each with its incident; written recipes for a small model | guide | `docs/lessons.md`, `docs/guidance.md` |
+| The same mistake again | 74 lessons, each with its incident; written recipes for a small model | guide | `docs/lessons.md`, `docs/guidance.md` |
+| The rule book only grows, or rules disagree | How a lesson becomes a check or leaves, and how to shorten without losing a protection | guide | `docs/rulebook.md`, `templates/rule_trial.md` |
 | A night run stops, runs dry or costs too much | A time limit per job, a stop after two failures, recovery after a crash, an optional planner run that drafts new cards when the queue is empty (held for review); permission and pacing advice, a health check script | code, template, guide | `tools/run_lane.example.py`, `docs/pipeline.md` (after a crash, the refill), `templates/refill_prompt.md`, `docs/permissions.md`, `docs/budget.md`, `scripts/checks.example.sh` |
 | Logs and old records pile up | A log summary tool; record lifetimes | code, guide | `tools/lane_summary.py`, `docs/lifetimes.md` |
 | One session leads many agents | Ideas, not code (below) | guide | `docs/resilience.md` |
@@ -97,7 +98,7 @@ python "<kit>/wrightcrew/driver.py" set-state FIX-1 reviewed
 
 ## What it gave us, in numbers
 
-A *wright* is a maker, and here every maker has a checker. The kit comes from a project with a small local model (`docs/lessons.md`, L-01..L-72):
+A *wright* is a maker, and here every maker has a checker. The kit comes from a project with a small local model (`docs/lessons.md`, L-01..L-74):
 
 - **Work.** First unattended week, October 2026: 250 free lane starts by the local model; the paid model's tokens went on plans and checks (L-34).
 - **Checking.** A fresh checker found a real flaw in every maker-written prompt (L-12). In one measured task the maker's own tests passed in all eleven rounds, and a fresh checker found a real fault in nine of them (`docs/retrieval.md`).
@@ -117,7 +118,7 @@ In the kit as code: the driver and its queue file. The rest is only described in
 
 ## Status
 
-v0.6.0 (lessons L-01..L-72), 2026-12-09, plus Unreleased changes. A 2026-12-26 trial drove two Claude models through a home-made bridge: three cards, one small project. `CHANGELOG.md` has every version.
+v0.6.0 (lessons L-01..L-74), 2026-12-09, plus Unreleased changes. A 2026-12-26 trial drove two Claude models through a home-made bridge: three cards, one small project. `CHANGELOG.md` has every version.
 
 - **Tested.** `tests/smoke_test.py`: 89 cases; `tests/test_run_lane.py`: 7 cases; `tests/test_lane_summary.py`: 5 cases; `tests/test_recall.py`: 53 cases; `tests/test_ledger.py`: 78 cases; `tests/test_gate.py`: 98 cases. No model is needed; `tools/release_check.py` checks these numbers. CI covers Windows and Linux, Python 3.9 and 3.13.
 - **Not done yet.** No second project uses it, and the ledger and the gate have not run on a real project's data in this form. Version 1.0 needs four things with evidence, none fully met: the driver has run real models from this kit; the memory part is whole; someone other than the author has followed this page from a fresh clone; the project it came from runs on the kit instead of its own copies.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 CI, docs, one inbox fix and the card's own test in the driver.
+- **How rules leave ([WCRULEBOOK-1]):** new `docs/rulebook.md` and `templates/rule_trial.md`: where a lesson belongs, protected rules, a short path for a small book, a full cycle for a large one, and what we measured wrong; lessons L-73 and L-74. Text only.
 - **The whole kit on the front page ([WCLEAD-1]):** the README opens with what the kit is for, lists every part against the problem it meets, and names the lead session, its full context and late messages, with what is not solved; `docs/resilience.md` pattern 3 has the numbers.
 - **Last points ([WCLAST-1]):** a config value with a control character is refused by name; `status --all` shows a reviewed card's report; the review prompt is stricter on work that may only please the test and on untrue sentences (true except in a rare, harmless case: minor); the README names a small trial with real models.
 - **First run of a new user ([WCSTRANGER-1]):** a review with only MINOR findings is CLEAN, and a paper the quick start never asked for is at most MINOR; an agent that ends with an error after its commit is judged by the card's test; a config that is not valid JSON ends in one readable line.
