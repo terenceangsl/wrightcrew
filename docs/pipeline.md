@@ -78,7 +78,7 @@ Before you trust a change to the driver, run `python tests/smoke_test.py` (about
   | at least one `[ID]` commit, guarded paths clean, and exit 0 (with a test: any exit code) | `landed` (all its commit hashes recorded; an exit code other than 0 is in the note) |
   | the same, but the card's test fails, or one of its files was changed | `failed`: `claim not proven, ...` or `the card's own test was changed during the work: ...`. The commit stays in the history: `git revert` it, or queue a fix card |
   | the same, but the passing test left files in the guarded paths, or a STOP ended it | `failed`, although the work may be good: the note says what to do. A STOP here does not count toward the builder fail streak |
-  | no `[ID]` commit, non-zero exit of a card without a test, dirty guarded paths, a driver error, or ended by STOP / deadline / backstop | `failed`, with the reason in `note`. A STOP or deadline end does not count toward the builder fail streak; a backstop timeout does |
+  | no `[ID]` commit, non-zero exit of a card without a test, dirty guarded paths, a driver error, or ended by STOP / deadline / backstop | `failed`, with the reason in `note`. A STOP or deadline end does not count toward the builder fail streak; a backstop timeout does. A review ended by STOP, `USER_BACK` or the deadline goes back to `queued` and uses up no attempt, unless it broke the read-only rule |
   | review/docs lane that changed guarded paths | `failed`: READ-ONLY VIOLATION; builders pause (streak set to 99) and the parent card is annotated `review findings: ...` |
   | review lane with no report file | `failed` |
 
@@ -109,7 +109,7 @@ Before you trust a change to the driver, run `python tests/smoke_test.py` (about
 - After `max_builder_fail_streak` failed builder lanes in a row, builder items are skipped (the log names them as BLOCKED) until
   `driver.py reset-streak`. Docs and review lanes keep running.
 - A STOP file, `USER_BACK` or the deadline also **ends the running lane** (its process tree, by PID), unless
-  `stop_kills_running_lane` is false. Sleeps check for them every 10 s.
+  `stop_kills_running_lane` is false. Sleeps check for them every 10 s. The driver removes the file that `driver.py stop` wrote when it ends; a stop file made by anyone else stays and refuses the next start.
 
 ### Recovering after a lane is ended mid-edit
 STOP, `USER_BACK`, the deadline or a timeout can kill a builder lane mid-edit. Before the next run:

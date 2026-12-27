@@ -35,8 +35,11 @@ elif cid.endswith("-REV"):
     rp = re.search(r"(\.wrightcrew[\\/]run[\\/]reviews[\\/][^\s`]+-REV\.md)", t).group(1)
     os.makedirs(os.path.dirname(rp), exist_ok=True)
     if mode == "review_writes_code": commit(f"[{cid}] oops")
+    if mode.startswith("rev_") and not os.path.exists("rev_started"):   # the first review hangs until it is ended
+        if mode == "rev_writes_hang": commit(f"[{cid}] oops")
+        open("rev_started", "w").write("x"); time.sleep(600)
     open(rp, "w").write("UNCLEAN: 2 defects\n" if mode == "review_unclean" else "CLEAN\n")
-elif mode in ("land", "review_writes_code", "review_unclean"): commit(f"[{cid}] landed")
+elif mode in ("land", "review_writes_code", "review_unclean", "rev_hang", "rev_writes_hang"): commit(f"[{cid}] landed")
 elif mode == "unicode":        commit(f"[{cid}] landed ❌→ ok")
 elif mode == "land_record":    commit(f"[{cid}] code"); commit(f"[{cid}] RECORD", "notes.txt")
 elif mode == "conflict_text":  commit(f"[{cid}] landed; earlier CARD-CONFLICT resolved")
@@ -787,6 +790,96 @@ def t_no_test_named():
 WIN_ONLY = [("test: a python.cmd left in the project folder is not taken", lambda: proven("shim", "failed", "claim not proven", cmd="python tests/t.py"))] if os.name == "nt" else []
 if os.name == "nt": WIN_ONLY += [
     ("test: an unlisted script in another letter case is refused", lambda: refused("the command uses tests/t.py", cmd=f'"{sys.executable}" Tests/T.py', files=("tests/helper.txt",)))]
+def run_bg(d): return subprocess.Popen([sys.executable, DRIVER, "run"], cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+def stop_file(d, name="STOP"): return os.path.join(d, ".wrightcrew", "run", name)
+
+def wait_file(path, seconds=40):
+    end = time.time() + seconds
+    while time.time() < end and not os.path.exists(path): time.sleep(0.2)
+    assert os.path.exists(path), f"{os.path.basename(path)} did not appear"
+
+def add_one(d, i="R"):
+    drv(d, "add", i, "builder", "prompts/p.md", "--state", "queued", "--maker", "small-model", "--checker", "large-model")
+
+def end_run(p, d):
+    if p.poll() is None: open(stop_file(d), "w").write("x"); p.wait(60)
+
+def t_stop_command_leaves_nothing():
+    def s(d):
+        add_one(d); p = run_bg(d)
+        try:
+            wait_file(os.path.join(d, ".wrightcrew", "run", "lane_R_a1_launch.txt"))
+            r = drv(d, "stop"); p.wait(60)
+            assert "stop file written" in r.stdout, r.stdout
+            assert not os.path.exists(stop_file(d)), "the stop command's file is still there"
+            log_text = open(os.path.join(d, ".wrightcrew", "run", "driver.log"), encoding="utf-8").read()
+            assert "removed the stop file of `driver.py stop`" in log_text, "the removal is not logged"
+            drv(d, "set-state", "R", "queued"); p = run_bg(d); time.sleep(4)
+            assert p.poll() is None, "the next run did not start"
+        finally: end_run(p, d)
+    return with_repo("hang", s)
+
+def t_stop_without_driver_and_foreign_file():
+    def s(d):
+        r = drv(d, "stop")
+        assert "no driver is running" in r.stdout and not os.path.exists(stop_file(d)), r.stdout
+        add_one(d); p = run_bg(d)
+        try:
+            wait_file(os.path.join(d, ".wrightcrew", "run", "lane_R_a1_launch.txt"))
+            open(stop_file(d), "w").write("real defect"); drv(d, "stop"); p.wait(60)
+            assert open(stop_file(d)).read() == "real defect", "a hand-made stop file was changed or removed"
+            r = drv(d, "run")
+            assert r.returncode != 0 and "present before start" in r.stdout + r.stderr, "the next run was not refused"
+        finally: end_run(p, d)
+    return with_repo("hang", s)
+
+def stopped_review(mode, how, **cfg_more):
+    def s(d):
+        if cfg_more:
+            cp = os.path.join(d, "wrightcrew.config.json"); c = json.load(open(cp))
+            c.update({k: v() for k, v in cfg_more.items()}); json.dump(c, open(cp, "w"))
+        add_one(d); p = run_bg(d)
+        try:
+            wait_file(os.path.join(d, "rev_started"))
+            how(d); p.wait(60)
+        finally: end_run(p, d)
+        it = state(queue_of(d), "R-REV")
+        if mode == "rev_writes_hang":
+            assert it["state"] == "failed" and "READ-ONLY" in it["note"], f"R-REV is {it['state']}: {it['note']!r}"
+            return
+        why = "deadline" if cfg_more else "stop file"
+        assert it["state"] == "queued" and it["attempts"] == 0 and why in it["note"], f"R-REV is {it['state']} {it['attempts']}: {it['note']!r}"
+        for n in ("STOP", "USER_BACK"):
+            if os.path.exists(stop_file(d, n)): os.remove(stop_file(d, n))
+        if cfg_more:
+            c = json.load(open(os.path.join(d, "wrightcrew.config.json"))); c.pop("deadline")
+            json.dump(c, open(os.path.join(d, "wrightcrew.config.json"), "w"))
+        q = run_until_idle(d)
+        assert state(q, "R-REV")["state"] == "landed" and state(q, "R")["state"] == "reviewed", \
+            f"after the next run: R-REV {state(q, 'R-REV')['state']}, R {state(q, 'R')['state']}"
+    return with_repo(mode, s)
+
+def t_review_stopped_by_command(): return stopped_review("rev_hang", lambda d: drv(d, "stop"))
+
+def t_review_stopped_by_user_back():
+    def how(d):
+        open(stop_file(d, "USER_BACK"), "w").write("x")
+    return stopped_review("rev_hang", how)
+
+def t_review_stopped_by_deadline():
+    soon = lambda: time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() + 20))
+    return stopped_review("rev_hang", lambda d: None, deadline=soon)
+
+def t_stopped_review_that_wrote_code_fails(): return stopped_review("rev_writes_hang", lambda d: drv(d, "stop"))
+
+STOP_CASES = [("stop command: the driver removes its own file, the next run starts", t_stop_command_leaves_nothing),
+              ("stop command: nothing without a driver; a hand-made stop file stays", t_stop_without_driver_and_foreign_file),
+              ("a review ended by the stop command goes back to queued and runs", t_review_stopped_by_command),
+              ("a review ended by USER_BACK goes back to queued and runs", t_review_stopped_by_user_back),
+              ("a review ended by the deadline goes back to queued and runs", t_review_stopped_by_deadline),
+              ("a stopped review that wrote code stays failed", t_stopped_review_that_wrote_code_fails)]
+
 TEST_CASES = [
     ("test: honest work lands", lambda: proven("land", "landed", "rc=0", streak=0)),
     ("test: a false claim is failed", lambda: proven("lie", "failed", "claim not proven", streak=1)),
@@ -1046,7 +1139,7 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("I10 tests never name the bare interpreter 'python'", t_no_bare_python_in_tests),
              ("I10 release_check passes on a consistent copy, fails on a changed README number", t_release_check),
              ("I8 docs sweep: claims scoped, minors closed, launch path quoted", t_docs_sweep),
-             *TEST_CASES, *RUN_CASES,
+             *TEST_CASES, *RUN_CASES, *STOP_CASES,
              ("0 temp folders left after the run", t_nothing_left)]:
     case(n, f)
 for r, n in results: print(f"{r:<4} {n}")

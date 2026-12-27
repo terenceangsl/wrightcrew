@@ -255,6 +255,27 @@ def stop_reason(cfg):
     if cfg.get("_deadline") and now() >= cfg["_deadline"]: return "deadline reached"
     return None
 
+STOP_MARK = "written by `driver.py stop`"   # only a file that says so is removed by the driver
+
+def stop_path(cfg):
+    return P(cfg, cfg.get("stop_files", ["STOP"])[0])
+
+def stop_marked(cfg):
+    try:
+        with open(stop_path(cfg), encoding="utf-8", errors="replace") as f: return STOP_MARK in f.read()
+    except OSError:
+        return False
+
+def cmd_stop(cfg):
+    pidf = P(cfg, "driver.pid"); pid = read_pid_file(pidf)
+    if not os.path.exists(pidf) or (pid is not None and pid.isdigit() and not driver_alive(int(pid))):
+        print("no driver is running; nothing to stop, no stop file written")
+    elif os.path.exists(stop_path(cfg)) and not stop_marked(cfg):   # someone else's file keeps its words and stays
+        print("a stop file is already there; the driver ends the running lane and exits, and the file stays")
+    else:
+        with open(stop_path(cfg), "w", encoding="utf-8") as f: f.write(f"{stamp()} {STOP_MARK}\n")
+        print("stop file written; the driver ends the running lane and exits")
+
 def nap(cfg, seconds, queue_seen=None):
     """Sleep in small steps so stop files and the deadline are noticed (I-5), and with queue_seen a changed queue too."""
     end = time.time() + seconds
@@ -428,7 +449,10 @@ def test_after(cfg, it):
 def decide(cfg, it, rc, note, start):
     commits = card_commits(cfg, it["id"], start)
     shas = [c[0] for c in commits]
-    if rc in (-2, -3): return "failed", shas, note
+    if rc == -2 and it["role"] == "review" and not (touched_guarded(cfg, start) or guarded_dirty(cfg)):
+        return "queued", shas, note   # a stopped review runs again; one that wrote code falls through and fails
+    if rc in (-2, -3) and it["role"] != "review": return "failed", shas, note
+    if rc == -3: return "failed", shas, note
     if rc == 127:   # B1: the runner could not start the agent; do not let "no [ID] commit" hide the cause
         return "failed", shas, f"runner could not start the agent (rc 127); see lane_{it['id']}_a{max(1, it['attempts'])}.log"
     if it["role"] == "builder":
@@ -585,7 +609,8 @@ def cmd_run(cfg):
                 state, shas, note = decide(cfg, it, rc, note, start)
             except Exception as e:   # noqa: BLE001 - the item must never stay `running`
                 state, shas, note = "failed", [], f"decide error: {type(e).__name__}: {e}"
-            update_item(cfg, it["id"], state=state, commits=shas, note=(note or f"rc={rc}"), lane_pid=None)
+            redo = {"attempts": it["attempts"] - 1} if state == "queued" else {}   # a stopped lane uses up no attempt
+            update_item(cfg, it["id"], state=state, commits=shas, note=(note or f"rc={rc}"), lane_pid=None, **redo)
             log(cfg, f"OUTCOME {it['id']} {state} {' '.join(s[:8] for s in shas)} {note}")
             try:
                 if state == "failed" and note.startswith("READ-ONLY VIOLATION"):   # I3: pipeline.md says builders pause
@@ -605,6 +630,9 @@ def cmd_run(cfg):
             nap(cfg, cfg.get("pause_between_lanes_s", 60))
     finally:
         clear_idle(cfg)
+        if stop_marked(cfg):   # the stop command is used up; any other stop file stays
+            try: os.remove(stop_path(cfg)); log(cfg, f"removed the stop file of `driver.py stop`: {stop_path(cfg)}")
+            except OSError as e: log(cfg, f"could not remove {stop_path(cfg)}: {e}")
         if read_pid_file(pidf) == str(os.getpid()):   # delete only our own lock (W-04)
             try: os.remove(pidf)
             except OSError: pass
@@ -741,9 +769,7 @@ def main():
     cfg = load_config(args.config)
     if args.cmd == "run": cmd_run(cfg)
     elif args.cmd == "status": cmd_status(cfg)
-    elif args.cmd == "stop":
-        with open(P(cfg, cfg.get("stop_files", ["STOP"])[0]), "w") as f: f.write(stamp())
-        print("stop file written; the driver ends the running lane and exits")
+    elif args.cmd == "stop": cmd_stop(cfg)
     elif args.cmd == "reset-streak": mutate(cfg, lambda q: q.__setitem__("builder_fail_streak", 0)); print("streak reset")
     elif args.cmd == "recover":
         pidf = P(cfg, "driver.pid"); pid = read_pid_file(pidf)   # one read (V-06)
