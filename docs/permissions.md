@@ -13,6 +13,7 @@ These run a coding agent with a **shell, as your user account, for days**. The p
 - **No secrets in reach:** no `.env` with real keys, no cloud credentials, no SSH or signing keys, and no logged-in browser profiles in that account.
 - **Network:** ideally only the model endpoint (for example `127.0.0.1:8080`). If the agent can reach the internet, a malicious page it reads can steer it.
 - **Timeouts and process-tree kill:** the runner must kill the whole tree on timeout (`tools/run_lane.example.py` does), and the driver ends the lane on STOP or the deadline.
+- **The card's test runs with your rights.** With `--test` the driver starts that command itself, so code an agent wrote runs outside the agent's tool limits, and whoever can write the queue file chooses the command. One more reason for a clone that holds no secrets.
 - **Reviewer and docs lanes are told they are read-only;** the driver marks them `failed` if they change guarded paths. That is detection, not prevention: isolation is the real control.
 
 ## B. Claude sessions that run unattended (for example an hourly scheduled check)

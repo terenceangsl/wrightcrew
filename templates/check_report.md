@@ -26,7 +26,7 @@ Not run: <suite / browser / lanes>, and why.
 - Restore paths cannot overwrite newer code: <how checked>
 - Order and interference with other queued cards: <how checked>
 - Acceptance test, before release: red on the current code <line> · passed by the trial solution <line> · failed by the broken one <line> · on the list of known failures with this card id <line>
-- Acceptance test, after landing: unchanged since the planner's commit <`git diff <commit>..HEAD -- <path>`> · only this card's line left the list <`git log -p` on the list, this card's commits>
+- Acceptance test, after landing: run again by the checker now <its last line> · unchanged since the planner's commit <`git diff <commit>..HEAD -- <path>`> · only this card's line left the list <`git log -p` on the list, this card's commits>
 
 ## Not verified
 - <what, and why>

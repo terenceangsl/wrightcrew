@@ -52,7 +52,7 @@ What this design is, in common terms:
   each) before it says "not found"; the tool prints one line on stderr asking for them (section 7).
 - **Stored "also called" phrases.** Each record may carry up to three everyday phrases a newcomer might search by;
   they are searched like the record's own words (section 7).
-- **Corrective labelling.** A weak match is labelled as weak, and "nothing found" is a correct answer.
+- **Corrective labelling.** A weak match is labelled as weak: `PARTIAL`, or `CLOSEST` when it holds too few of the words to count. "Nothing found" is the answer when no word is shared.
 - **Modular.** Readers, index, search and the approval step are separate files; adding a source is one small
   reader plus one line of config.
 
@@ -112,7 +112,7 @@ flowchart TD
 5. **Authority before freshness.** When words match equally, a ruling outranks a work row. A newer date only breaks
    an exact tie (section 6 shows why; L-60).
 6. **"Nothing found" is an answer.** A confident wrong hit is worse than none. A match on only some of the words is
-   printed as `PARTIAL`, and the tool's exit code says so.
+   printed as `PARTIAL`, and the tool's exit code says so. Records with fewer words are listed as `CLOSEST`.
 7. **The asking model rewords.** It is already good at synonyms. One command takes several phrasings
    (measured with a separate session; see section 7).
 8. **Memory changes pass a human gate.** A new note, a removal, or new search words are first a candidate. They are
@@ -171,7 +171,7 @@ Behaviour that matters:
 - A hit needs at least 60 % of the distinct query words. Below that it is not a hit.
 - A hit on some but not all words is `PARTIAL`. Full hits always rank above partial ones.
 - Exit code 0 = at least one full hit, 3 = partial hits only (treat as not found unless a line clearly answers),
-  1 = nothing found.
+  1 = nothing found with most of the words. The closest records are then listed, labelled `CLOSEST`; read them as hints, not as an answer.
 - With no full hit, the tool searches the user's raw words and labels every line `RAW, not a record`.
 - With several phrasings, a one-word phrasing is skipped unless it is an id. Otherwise one common word would turn
   every weak match into a full one.
@@ -380,7 +380,7 @@ These are the teething problems, with what each one cost. They are the reason fo
 4. **Write 10 questions from your own past losses** before you write any search code. Add 5 that have no answer.
 5. **Build exact lookup, then keyword search over records.** The standard library was enough at 1,649 records, the
    largest index measured.
-6. **Label weak matches and return "nothing found" honestly.** Score the no-answer questions as strictly as the others.
+6. **Label weak matches, and say it when only the closest records are shown.** Score the no-answer questions as strictly as the others.
 7. **Tell the sessions to use it.** One line in the start rules: search before answering "did I say", and before
    asking the user.
 8. **Gate the writes.** One path per batch, a start record before any change, one batch at a time, a person reading
@@ -441,7 +441,7 @@ Known limits and choices of the read side:
 - **One pass mark for direct and reworded.** `test` counts direct and reworded questions together (at least 90 %),
   where section 7 gives each class its own mark. Read the two counts on the result line separately.
 - **One-word phrasings are skipped.** `find roof drains cleared` without quotes is three one-word phrasings; each is
-  skipped (unless it is an id) and the result is "nothing found", with a warning on stderr. Quote a phrasing that
+  skipped (unless it is an id) and nothing is found, with a warning on stderr. Quote a phrasing that
   has spaces.
 - **DUP counts across homes.** `check` reports one live id that appears in two sources as `DUP`, as section 4 says;
   the earlier tool grouped ids by home file, so the same id in two homes (even of one source) was not a `DUP`.

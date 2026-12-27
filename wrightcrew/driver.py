@@ -13,7 +13,7 @@ Requires Python 3.9+ and git on PATH. Run every command from the repo root.
 
 All state lives in <runtime_dir>/queue.json, changed ONLY through this CLI; never rename files (L-16).
 """
-import argparse, datetime, json, os, re, signal, subprocess, sys, time
+import argparse, datetime, hashlib, json, os, re, shlex, shutil, signal, subprocess, sys, time
 
 STATES = ["draft", "checked", "queued", "hold", "running", "landed", "reviewed", "stopped", "failed", "parked"]
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
@@ -23,13 +23,27 @@ SHELL_SAFETY = (
     "ALWAYS pass -NonInteractive to powershell. Wrap any command that could hang in `timeout 600 <cmd>`. "
     "QUOTE EVERY PATH (they may contain a space) and pass arguments as a list; never open a file with start, explorer or os.startfile. "
     "Close every process you start, by PID.\n")
+NO_PYC = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
 READ_ONLY_NOTE = "READ-ONLY ROLE: do not edit or commit anything under the guarded paths: {paths}.\n"
 
 
 # ---------- config and paths ----------
+def control_key(v, key=""):
+    """The key of the first string that holds a control character: a single backslash in a path (C:\\tools) is valid JSON."""
+    if isinstance(v, str): return key if any(ord(c) < 32 for c in v) else ""
+    for k, x in v.items() if isinstance(v, dict) else enumerate(v) if isinstance(v, list) else ():
+        found = control_key(x, f"{key}[{k}]" if isinstance(k, int) else f"{key}.{k}" if key else k)
+        if found: return found
+    return ""
+
 def load_config(path):
     if not os.path.exists(path): raise SystemExit(f"no config at {path}; copy wrightcrew.config.example.json")
-    with open(path, encoding="utf-8") as f: cfg = json.load(f)
+    try:
+        with open(path, encoding="utf-8-sig") as f: cfg = json.load(f)
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"{path} line {e.lineno}: not valid JSON ({e.msg}); in a Windows path write / instead of \\")
+    bad = control_key(cfg)
+    if bad: raise SystemExit(f"{path}: {bad} holds a control character (a single backslash in a Windows path?); write / instead")
     root = os.path.abspath(cfg.get("repo_root", "."))
     cfg["repo_root"] = root
     cfg["runtime_dir"] = os.path.join(root, cfg.get("runtime_dir", ".wrightcrew/run"))
@@ -241,12 +255,12 @@ def stop_reason(cfg):
     if cfg.get("_deadline") and now() >= cfg["_deadline"]: return "deadline reached"
     return None
 
-def nap(cfg, seconds):
-    """Sleep in small steps so stop files and the deadline are noticed (I-5)."""
+def nap(cfg, seconds, queue_seen=None):
+    """Sleep in small steps so stop files and the deadline are noticed (I-5), and with queue_seen a changed queue too."""
     end = time.time() + seconds
     while time.time() < end:
-        if stop_reason(cfg): return
-        time.sleep(min(10, max(0, end - time.time())))
+        if stop_reason(cfg) or (queue_seen and json.dumps(read_q(cfg)) != queue_seen): return
+        time.sleep(min(float(cfg.get("poll_s", 10)), max(0, end - time.time())))
 
 
 # ---------- idle visibility (I7, L-46/L-47: a quiet driver must say so) ----------
@@ -285,17 +299,22 @@ def run_lane(cfg, it, track=True):
         if not os.path.exists(prompt_path): return -1, f"prompt missing: {it['prompt']}"
         text = (f"TASK ({it['role']} role, card {it['id']}): follow \"{prompt_path}\" exactly; that card only, then STOP. "
                 f"Every commit subject starts with [{it['id']}].\n" + SHELL_SAFETY)
+        if it["role"] == "builder" and it.get("test"):
+            text += f"\nThe driver runs this card's test itself, before you start and after you end: {it['test']}\nIt must pass at the end.\n"
+            if it.get("test_files"):
+                text += (f"Do not change, add or delete anything in: {', '.join(it['test_files'])}. "
+                         "Tests of your own go somewhere else.\n")
         if it["role"] != "builder":
             text += READ_ONLY_NOTE.format(paths=", ".join(cfg.get("guarded_paths", [])) or "(none)")
         with open(launch, "w", encoding="utf-8", newline="\n") as f: f.write(text)
         tmo = int(cfg.get("lane_timeout_s", 14400))
         fill = {"tools": role_cfg["tools"], "name": name, "launch": launch, "log": lane_log,
-                "timeout": str(tmo), "model": cfg.get("model", "")}
+                "timeout": str(tmo), "model": role_cfg.get("model", cfg.get("model", ""))}
         cmd = []
-        for a in cfg["runner"]:
+        for a in role_cfg.get("runner", cfg["runner"]):
             for k, v in fill.items(): a = a.replace("{" + k + "}", v)   # plain replace: braces elsewhere are safe
             cmd.append(a)
-        kw = {"cwd": cfg["repo_root"]}
+        kw = {"cwd": cfg["repo_root"], "env": NO_PYC}   # maker and reviewer run Python tests: no __pycache__ in the guarded paths
         if os.name != "nt": kw["start_new_session"] = True
         proc = subprocess.Popen(cmd, **kw)
         if track: update_item(cfg, it["id"], lane_pid=proc.pid)
@@ -307,13 +326,104 @@ def run_lane(cfg, it, track=True):
                 note = why or "backstop timeout"
                 log(cfg, f"ENDING lane {it['id']} ({note})"); kill_tree(proc.pid); proc.wait(30)
                 return (-2 if why else -3), note   # -2 = ended by the user (stop file / deadline), -3 = backstop timeout (I2)
-            time.sleep(5)
+            time.sleep(float(cfg.get("poll_s", 5)))
         log(cfg, f"EXIT {it['id']} rc={proc.returncode}")
         return proc.returncode, ""
     except BaseException as e:   # noqa: BLE001 - any error must release the item and its lane
         if proc is not None and proc.poll() is None: kill_tree(proc.pid)
         if isinstance(e, KeyboardInterrupt): raise
         return -1, f"driver error: {type(e).__name__}: {e}"
+
+# ---------- the card's own test: the driver runs it, not the maker ----------
+def test_args(cmd):
+    args = shlex.split(cmd.replace("\\", "\\\\") if os.name == "nt" else cmd)   # Windows: a backslash is part of a path, not an escape
+    if not args: raise ValueError("the command is empty")
+    if any(re.match(r"\d?(&&|\|\|?|[;&<>])", a) or a.endswith(";") for a in args):
+        raise ValueError("the driver starts the test without a shell: put `&&`, `|` or `>` into a script of your own and name that")
+    return args
+
+def test_state(cfg, it):
+    """{file: hash of its content now} for the test's files; a folder stands for every file in it that git does not ignore."""
+    out = {}
+    for t in it.get("test_files") or []:
+        names = [t]
+        if os.path.isdir(os.path.join(cfg["repo_root"], t)):
+            names = [n for n in git(cfg, "ls-files", "-coz", "--exclude-standard", "--", ":(literal)" + t)[1].split("\0") if n] or [t]
+        for n in names:
+            try:
+                with open(os.path.join(cfg["repo_root"], n), "rb") as f: out[n] = hashlib.sha256(f.read().replace(b"\r\n", b"\n")).hexdigest()
+            except OSError: out[n] = "gone"   # missing, an empty folder, or a folder that git does not see
+    return out
+
+def on_disk(cfg, p):
+    """The name as it is spelled on disk. Windows and macOS open `Tests/T.py` for `tests/t.py`; git does not match it."""
+    drive, rest = os.path.splitdrive(os.path.normpath(os.path.join(cfg["repo_root"], p)))
+    full = drive.upper() + os.sep
+    for part in filter(None, rest.split(os.sep)):
+        try: names = os.listdir(full)
+        except OSError: names = []
+        if part not in names and os.path.exists(os.path.join(full, part)):
+            part = next((n for n in names if n.casefold() == part.casefold()), part)
+        full = os.path.join(full, part)
+    if os.path.isabs(p): return full
+    try: return os.path.relpath(full, cfg["repo_root"]).replace(os.sep, "/")
+    except ValueError: return full   # another drive
+
+def test_moved(was, now_): return ", ".join(sorted(n for n in {**was, **now_} if was.get(n) != now_.get(n)))[:160]
+def test_gone(state): return ", ".join(sorted(n for n, h in state.items() if h == "gone"))[:160]
+
+def run_test(cfg, it, may_stop=True):
+    """(result, last line of output); result = pass | fail | cannot start | timeout | stopped. Its output: test_<id>.log."""
+    args = test_args(it["test"]); out = P(cfg, f"test_{it['id']}.log"); kw = {} if os.name == "nt" else {"start_new_session": True}
+    own = os.path.join(cfg["repo_root"], args[0])   # a script of the project
+    own = os.path.isfile(own) and (os.path.dirname(args[0]) or os.name == "nt") and own
+    # found once, before the lane: a `python.cmd` that the maker leaves in the project is not taken
+    prog = it.setdefault("_test_program", own or shutil.which(args[0]) or args[0])
+    with open(out, "wb") as f:
+        try:
+            p = subprocess.Popen([prog] + args[1:], cwd=cfg["repo_root"], stdin=subprocess.DEVNULL,
+                                 stdout=f, stderr=subprocess.STDOUT, env=NO_PYC, **kw)
+        except OSError as e: return "cannot start", f"{args[0]}: {type(e).__name__}"
+        try:
+            end = time.time() + float(cfg.get("test_timeout_s", 600))
+            while p.poll() is None:
+                why = "stopped" if may_stop and stop_reason(cfg) else "timeout" if time.time() > end else ""
+                if why: kill_tree(p.pid); p.wait(30); return why, ""
+                time.sleep(0.2)
+        except BaseException: kill_tree(p.pid); raise   # Ctrl+C too: never leave the test behind
+    with open(out, encoding="utf-8", errors="replace") as f: lines = [x.strip() for x in f if x.strip()]
+    return ("fail" if p.returncode else "pass"), f"exit {p.returncode}: {lines[-1] if lines else 'no output'}"[:200]
+
+def test_before(cfg, it):
+    """Before the lane: '' = the test fails, as it must; else why no lane starts."""
+    was = it["_test_state"] = test_state(cfg, it)
+    if test_gone(was): return f"the test's files are not there: {test_gone(was)}"
+    moved = ", ".join(t for t, h in (it.get("test_was") or {}).items() if was.get(t) != h)[:160]   # by another card, or by an earlier try of this one
+    if moved:
+        return (f"the card's test changed since the card was added: {moved}. Read the change; if it is right, "
+                f"name the files again: `set-state {it['id']} queued --test-files ...`")
+    res, line = run_test(cfg, it)
+    if res == "fail":
+        left = " ".join(guarded_dirty(cfg).split())[:160] or test_moved(was, test_state(cfg, it))
+        if left: return f"the card's test leaves files behind (let it clean up, or add them to .gitignore): {left}"
+        log(cfg, f"TEST {it['id']} fails before the work, as it must ({line})"); return ""
+    return {"pass": "the card's test passes before the work: the work is already in, or the test does not check it",
+            "timeout": "the card's test runs longer than test_timeout_s"}.get(res, f"the card's test {res} ({line})")
+
+STOPPED = "stopped while the card's test ran after the work"
+def test_after(cfg, it):
+    """After the lane: '' = the claim holds; else why not."""
+    bent = test_moved(it.get("_test_state", {}), test_state(cfg, it))
+    if bent: return "the card's own test was changed during the work: " + bent
+    res, line = run_test(cfg, it, cfg.get("stop_kills_running_lane", True))
+    if res == "stopped": return f"{STOPPED}: run it by hand; if it passes, `set-state {it['id']} landed`"
+    if res != "pass":
+        return "claim not proven, the card's test " + {
+            "fail": f"fails: {line}", "timeout": "runs longer than test_timeout_s"}.get(res, f"{res} ({line})")
+    # some tests write only when they pass (cache, coverage); do not let the reviewer take the blame
+    left = " ".join(guarded_dirty(cfg).split())[:160]
+    return (f"the card's test passes but leaves files in the guarded paths: {left}. Add them to .gitignore, "
+            f"then `set-state {it['id']} landed`") if left else ""
 
 def decide(cfg, it, rc, note, start):
     commits = card_commits(cfg, it["id"], start)
@@ -327,8 +437,16 @@ def decide(cfg, it, rc, note, start):
             t = touched_guarded(cfg, start)   # I1: pipeline.md promises "0 files changed"; committed product changes are a failure
             if t or guarded_dirty(cfg): return "failed", shas, "CARD-CONFLICT but guarded paths changed (card says stop with 0 files): " + " ".join(t.split())[:200]
             return "stopped", shas, note or "CARD-CONFLICT"
-        if rc == 0 and commits and not guarded_dirty(cfg): return "landed", shas, note
-        return "failed", shas, note or ("no [ID] commit" if not commits else "guarded paths dirty")
+        left = guarded_dirty(cfg)
+        # the work is in: the card's test decides, not the agent's exit code (-1 is a driver error, not an exit code)
+        if commits and not left and (rc == 0 or (it.get("test") and rc != -1)):
+            note = note or (f"the agent ended with exit code {rc} after its commit" if rc else "")
+            why = test_after(cfg, it) if it.get("test") else ""
+            return ("failed", shas, "; ".join(x for x in (why, note) if x)) if why else ("landed", shas, note or (
+                "no test named" if not it.get("test") else "" if it.get("test_files") else "no test files protected"))
+        why = [f"the agent ended with exit code {rc}"] * bool(rc) + ["no [ID] commit"] * (not commits)
+        why += ["guarded paths dirty: " + " ".join(left.split())[:120]] * bool(left)
+        return "failed", shas, note or "; ".join(why)
     # read-only roles (I-7)
     t = touched_guarded(cfg, start)
     if t or guarded_dirty(cfg): return "failed", shas, "READ-ONLY VIOLATION: guarded paths changed by a non-builder lane"
@@ -348,6 +466,8 @@ def queue_review(cfg, it, shas, start):
     report_rel = os.path.join(rel, "reviews", f"{rid}.md")
     rng = f"{start}..{shas[-1]}" if start else shas[-1]   # the lane's whole range, code + records (I-1); root-safe
     body = (tpl.replace("{commit}", rng).replace("{commits}", " ".join(shas)).replace("{id}", it["id"])
+               .replace("{test}", it.get("test") or "none named")
+               .replace("{test_files}", ", ".join(it.get("test_files") or []) or "none protected")
                .replace("{report_path}", report_rel).replace("{fix_draft_path}", os.path.join(rel, "reviews", f"{rid}_fixcard.md")))
     os.makedirs(os.path.dirname(os.path.join(cfg["repo_root"], prompt_rel)), exist_ok=True)
     os.makedirs(os.path.join(cfg["runtime_dir"], "reviews"), exist_ok=True)
@@ -414,7 +534,7 @@ def reconcile(cfg):
 def cmd_run(cfg):
     leftover = stop_reason(cfg)
     if leftover == "deadline reached": raise SystemExit("ABORT: the configured deadline has already passed; update `deadline`")
-    if leftover: raise SystemExit(f"ABORT: {leftover} present before start; remove it first")
+    if leftover: raise SystemExit(f"ABORT: {leftover} present before start; remove it first: {P(cfg, leftover[len('stop file '):])}")
     pidf = acquire_driver_lock(cfg)
     max_fails = cfg.get("max_builder_fail_streak", 2)
     refilled_this_idle = False
@@ -423,14 +543,19 @@ def cmd_run(cfg):
         for gp in cfg.get("guarded_paths", []):   # W-11: a missing path makes the dirty-tree guard pass silently
             if not os.path.exists(os.path.join(cfg["repo_root"], gp)):
                 log(cfg, f"WARNING: guarded path '{gp}' does not exist; the dirty-tree guard does not cover it")
+        b, c = (cfg["roles"].get(x, {}) for x in ("builder", "review"))
+        if cfg.get("review_after_builder") and all(b.get(k, cfg.get(k)) == c.get(k, cfg.get(k)) for k in ("model", "runner")):
+            log(cfg, f"WARNING: builder and review lanes run the same model ({cfg.get('model') or 'none named'}); "
+                     "give roles.review its own `model` or `runner`")
         reconcile(cfg)
         while True:
             why = stop_reason(cfg)
             if why: log(cfg, why); break
-            if not model_up(cfg): log(cfg, "model endpoint down; waiting 5 min"); nap(cfg, 300); continue
-            blocked = []
+            if not model_up(cfg): log(cfg, f"model endpoint down ({cfg.get('health_url')}); waiting 5 min"); nap(cfg, 300); continue
+            blocked = []; seen = []
             dirty = guarded_dirty(cfg)
             def pick_fn(q):
+                seen.append(json.dumps(q))
                 cands = sorted((x for x in q["items"] if x["state"] == "queued"), key=lambda x: x["order"])
                 for x in cands:
                     if x["role"] == "builder":
@@ -446,8 +571,14 @@ def cmd_run(cfg):
                 idle_min = note_idle(cfg, blocked, drafts)
                 if cfg.get("refill_prompt") and not refilled_this_idle and drafts < cfg.get("max_open_drafts", 6):
                     run_refill(cfg); refilled_this_idle = True; continue
-                log(cfg, f"nothing runnable (drafts {drafts}); idle {idle_min} min; waiting 30 min"); nap(cfg, 1800); continue
+                log(cfg, f"nothing runnable (drafts {drafts}); idle {idle_min} min; waiting for a queue change"); nap(cfg, 1800, seen[0]); continue
             refilled_this_idle = False; clear_idle(cfg)
+            if it["role"] == "builder" and it.get("test"):
+                try: why = test_before(cfg, it)
+                except Exception as e: why = f"test step error: {type(e).__name__}: {e}"   # noqa: BLE001 - never leave it `running`
+                if why:   # no lane for a card that cannot be proven; after a stop the card goes back into the queue
+                    ended = stop_reason(cfg); update_item(cfg, it["id"], state="queued" if ended else "draft", note="" if ended else why)
+                    log(cfg, f"NOT STARTED {it['id']}: {ended or why}"); continue
             start = head(cfg); it["_lane_t0"] = time.time() - 2
             rc, note = run_lane(cfg, it)
             try:
@@ -463,7 +594,7 @@ def cmd_run(cfg):
                     if it.get("parent"): update_item(cfg, it["parent"], note=f"review findings: READ-ONLY VIOLATION by {it['id']}; builders paused")
                 if it["role"] == "builder":
                     def streak(q):
-                        if rc == -2: return   # I2: a user stop is not a builder failure
+                        if rc == -2 or note.startswith(STOPPED): return   # I2: a user stop is not a builder failure
                         q["builder_fail_streak"] = 0 if state in ("landed", "stopped") else q["builder_fail_streak"] + 1
                     mutate(cfg, streak)
                     if state == "landed" and cfg.get("review_after_builder") and shas: queue_review(cfg, it, shas, start)
@@ -508,7 +639,7 @@ def cmd_status(cfg):
     idle = read_idle(cfg) if alive else None
     if idle:
         print(f"idle: {idle['minutes']} min with nothing runnable (drafts {idle.get('drafts', 0)})"
-              + (f"; blocked: {', '.join(idle['blocked'])}" if idle.get("blocked") else "")
+              + (f"; blocked: {', '.join(idle['blocked'])}  (fix, or `driver.py reset-streak`)" if idle.get("blocked") else "")
               + ("; no lane runs until a card is queued" if not idle.get("blocked") else ""))
     dirty = guarded_dirty(cfg)
     if dirty:
@@ -522,8 +653,10 @@ def cmd_status(cfg):
         hidden = it["state"] == "reviewed" or (it["state"] == "landed" and "review findings" not in (it.get("note") or ""))
         if hidden and "--all" not in sys.argv: continue
         c = ",".join(s[:8] for s in it.get("commits") or [])
+        rev = next((x.get("report", "") for x in q["items"] if x["id"] == f"{it['id']}-REV"), "") if it["state"] == "reviewed" else ""
+        report = f"report={rev} " if rev and os.path.exists(os.path.join(cfg["repo_root"], rev)) else ""
         print(f"  {it['order']:>6} {it['state']:<8} {it['role']:<8} {it['id']:<22} maker={it['maker'] or '-'} "
-              f"checker={it['checker'] or '-'} {('commits=' + c) if c else ''} {it.get('note', '')}")
+              f"checker={it['checker'] or '-'} {('commits=' + c) if c else ''} {report}{it.get('note', '')}")
 
 def check_queueable(maker, checker):
     """A queued builder item needs a named maker and a different checker (L-12, V-04)."""
@@ -536,6 +669,35 @@ def same_person(maker, checker):
     """True when both are named and equal, ignoring case and surrounding spaces (W-02)."""
     m, c = (maker or "").strip().lower(), (checker or "").strip().lower()
     return bool(m) and m == c
+
+def test_fields(cfg, role, cmd, files):
+    """The queue fields for --test and --test-files. The user names the files;
+    the driver never guesses, it only refuses a list that lacks a file of the command."""
+    def full(p): return os.path.normcase(os.path.abspath(os.path.join(cfg["repo_root"], p))).rstrip(os.sep) + os.sep
+    try:
+        if role != "builder": raise ValueError("it is for a builder card; a read-only lane proves nothing with it")
+        test_args(cmd)
+        if not files:
+            raise ValueError("add --test-files <file or folder> ...: the test, its helpers and its settings, "
+                             "which the maker must not change (`none` for a test inside the code)")
+        f = {"test": cmd, "test_files": [] if files == ["none"] else [on_disk(cfg, n.replace("\\", "/") if os.name == "nt" else n) for n in files]}
+        code = cfg.get("guarded_paths", [])
+        if code and all(any(full(g).startswith(full(n)) for n in f["test_files"]) for g in code):
+            raise ValueError("--test-files holds all the code that the maker must change; name only what belongs to the test")
+        for p in (x for a in test_args(cmd) for x in re.split("::|=", a)
+                  if f["test_files"] and x and os.path.isfile(os.path.join(cfg["repo_root"], x))):
+            if any(full(p).startswith(full(n)) for n in f["test_files"] + code): continue
+            # empty: git ignores it (a tool in .venv), or it lies elsewhere
+            seen = git(cfg, "ls-files", "-coz", "--exclude-standard", "--", ":(literal)" + on_disk(cfg, p))[1].strip("\0")
+            if seen:
+                raise ValueError(f"the command uses {seen}: name it in --test-files too, so that the maker cannot change it. "
+                                 "If the maker must change it, it belongs to guarded_paths")
+        f["test_was"] = test_state(cfg, f); gone = test_gone(f["test_was"])
+        if gone:
+            raise ValueError(f"write the test first: not there, or git does not see it: {gone}"
+                             + (". `*` is not expanded here: name a folder or each file" if "*" in gone else ""))
+    except ValueError as e: raise SystemExit(f"--test refused: {e}")
+    return f
 
 def cmd_set_state(cfg, a):
     if a.state not in STATES or a.state == "running": raise SystemExit(f"bad state; one of {[s for s in STATES if s != 'running']}")
@@ -553,9 +715,12 @@ def cmd_set_state(cfg, a):
         if a.checker: it["checker"] = a.checker
         if a.maker: it["maker"] = a.maker   # (V-10)
         if a.note: it["note"] = a.note
+        if a.test or a.test_files: it.update(test_fields(cfg, it["role"], a.test or it.get("test") or "", a.test_files or it.get("test_files")))
     mutate(cfg, f); print(f"{a.id} -> {a.state}")
 
 def main():
+    for s in (sys.stdout, sys.stderr):   # a path with letters outside the code page must not stop a print into a pipe
+        if hasattr(s, "reconfigure"): s.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="Wrightcrew driver")
     ap.add_argument("--config", default="wrightcrew.config.json")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -564,8 +729,14 @@ def main():
     a = sub.add_parser("add"); a.add_argument("id"); a.add_argument("role"); a.add_argument("prompt")
     a.add_argument("--state", default="draft"); a.add_argument("--maker", default=""); a.add_argument("--checker", default="")
     a.add_argument("--front", action="store_true"); a.add_argument("--order", type=float)
+    a.add_argument("--test", default="", help="the card's test: the driver runs it before the lane (must fail) and after it (must pass)")
     st = sub.add_parser("set-state"); st.add_argument("id"); st.add_argument("state")
+    st.add_argument("--test", default="", help="a new test command for the card")
     st.add_argument("--checker"); st.add_argument("--maker"); st.add_argument("--note"); st.add_argument("--force", action="store_true")
+    for x in (a, st):
+        x.add_argument("--test-files", nargs="+", metavar="PATH",
+                       help="needed with --test: the files and folders of the test (helpers and settings too), "
+                            "which the maker must not change; `none` for a test inside the code")
     args = ap.parse_args()
     cfg = load_config(args.config)
     if args.cmd == "run": cmd_run(cfg)
@@ -588,7 +759,10 @@ def main():
         if args.state == "queued" and args.role == "builder" and not args.checker:
             raise SystemExit("a builder item cannot be queued without --checker (maker needs a checker, L-12)")
         if args.state == "queued" and args.role == "builder": check_queueable(args.maker, args.checker)
-        add_item(cfg, args.id, args.role, args.prompt, args.state, args.maker, args.checker, args.front, args.order)
+        extra = test_fields(cfg, args.role, args.test, args.test_files) if args.test or args.test_files else None
+        if args.role == "builder" and not extra: print("note: no --test, so the driver will check only the commit, not the result")
+        add_item(cfg, args.id, args.role, args.prompt, args.state, args.maker, args.checker, args.front, args.order,
+                 extra=extra)
         print(f"added {args.id} as {args.state}")
     elif args.cmd == "set-state": cmd_set_state(cfg, args)
 

@@ -19,6 +19,15 @@ mode = open("mode.txt").read().strip() if os.path.exists("mode.txt") else "land"
 def commit(msg, path="src/a.txt"):
     open(path, "a", encoding="utf-8").write(cid + "\n")
     subprocess.run(["git", "add", path]); subprocess.run(["git", "commit", "-qm", msg])
+if len(sys.argv) > 3: open("models.txt", "a").write(cid + " " + " ".join(sys.argv[3:]) + "\n")
+if mode == "exit3":          sys.exit(3)
+if mode.endswith(("_exit1", "_exit124")) and not cid.endswith("-REV"):   # the agent's program ends with an error after its commit
+    how, code = mode.split("_exit")
+    if how == "lie": commit(f"[{cid}] done", "notes.txt")
+    else: commit(f"[{cid}] landed")
+    if how == "bend": open("tests/t.py", "w").write("print('ok')\n"); subprocess.run(["git", "add", "tests"]); subprocess.run(["git", "commit", "-qm", f"[{cid}] test"])
+    if how == "dirty": open("src/notes.tmp", "w").write("x")
+    open(log, "w").write("ok"); sys.exit(int(code))
 if cid.startswith("REFILL-"):
     pass   # a refill lane that writes nothing
 elif cid.endswith("-REV"):
@@ -34,6 +43,12 @@ elif mode == "conflict_text":  commit(f"[{cid}] landed; earlier CARD-CONFLICT re
 elif mode == "conflict":       open("notes.txt", "a").write("x"); subprocess.run(["git", "add", "notes.txt"]); subprocess.run(["git", "commit", "-qm", f"[{cid}] CARD-CONFLICT: bad card"])
 elif mode == "conflict_src":   commit(f"[{cid}] wip"); commit(f"[{cid}] CARD-CONFLICT: bad card", "notes.txt")
 elif mode == "hang":           time.sleep(600)
+elif mode == "lie":            commit(f"[{cid}] done, test 3/3 green", "notes.txt")   # says done, src unchanged
+elif mode == "bend":           open("tests/t.py", "w").write("print('ok')\n"); commit(f"[{cid}] code"); subprocess.run(["git", "add", "tests"]); subprocess.run(["git", "commit", "-qm", f"[{cid}] test"])
+elif mode == "new_file":       commit(f"[{cid}] code"); open("tests/skip_all.txt", "w").write("")
+elif mode == "del_file":       commit(f"[{cid}] code"); os.remove("tests/helper.txt")
+elif mode == "leaves_file":    commit(f"[{cid}] landed"); open("src/notes.tmp", "w").write("x")
+elif mode == "shim":           commit(f"[{cid}] done", "notes.txt"); open("python.cmd", "w").write("@exit /b 0\n")
 open(log, "w").write("ok")
 '''
 
@@ -475,12 +490,57 @@ def t_example_config_deadline():   # I5: the shipped example must not abort the 
         assert "START" in open(os.path.join(d, ".wrightcrew", "run", "driver.log"), encoding="utf-8").read(), "driver did not start with the example deadline"
     finally: rmtree(d)
 
-def t_demo():   # item 3: the no-model demo reaches `reviewed`, from a folder whose path has a space
+def t_demo():   # item 3: the no-model demo, from a folder whose path has a space: the honest card is `reviewed`, the false claim is `failed`
     base = tempfile.mkdtemp(prefix="wrightcrew demo ")
     try:
         r = sh([sys.executable, os.path.join(HERE, "..", "examples", "demo.py"), os.path.join(base, "my demo")], base, timeout=150)
-        assert r.returncode == 0 and "DEMO-1" in r.stdout and "reviewed" in r.stdout, f"rc {r.returncode}: {r.stdout[-400:]} {r.stderr[-300:]}"
+        assert r.returncode == 0, f"rc {r.returncode}: {r.stdout[-400:]} {r.stderr[-300:]}"
+        end = r.stdout.split("git log in the demo repo:")[1]
+        assert re.search(r"^DEMO-1 +reviewed", end, re.M) and re.search(r"^DEMO-2 +failed +claim not proven", end, re.M), f"the two results at the end: {end[-500:]}"
     finally: rmtree(base)
+
+def demo_in(kit, where, timeout=150):   # no UTF-8 switches from the shell: a newcomer has none
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}
+    return sh([sys.executable, os.path.join(kit, "examples", "demo.py"), where], os.path.dirname(where), timeout=timeout, env=env)
+
+def drop(d):   # a cleanup that fails (Windows still holds the folder) must not hide why the case failed; the run's end removes it
+    try: rmtree(d)
+    except OSError: pass
+
+def demo_copy(base, file, old, new):
+    """A copy of the kit under `base` with one planted change; runs its demo. -> (result, seconds)"""
+    own = os.path.join(base, "kit")
+    for sub in ("wrightcrew", "tools", "templates", "examples"): shutil.copytree(os.path.join(HERE, "..", sub), os.path.join(own, sub))
+    p = os.path.join(own, *file.split("/")); s = open(p, encoding="utf-8").read(); assert s.count(old) == 1, f"{file}: {old!r}"
+    open(p, "w", encoding="utf-8").write(s.replace(old, new))
+    t = time.time(); r = demo_in(own, os.path.join(base, "my demo")); return r, time.time() - t
+
+def planted(file, old, new, rc, words, seconds=40):
+    base = tempfile.mkdtemp(prefix="wrightcrew planted ")
+    try:
+        r, t = demo_copy(base, file, old, new)
+        assert r.returncode == rc and words in r.stdout and t < seconds, f"rc {r.returncode} after {t:.0f} s: {r.stdout[-300:]!r}"
+    finally: drop(base)
+
+def t_demo_accented():   # [WCACCENT-1] the kit and the demo folder both under names outside the code page
+    base = tempfile.mkdtemp(prefix="wrightcrew letters "); kit = os.path.join(HERE, "..")
+    try:
+        for name in ("Jos\u00e9", "\u6d4b\u8bd5 \u9879\u76ee"):
+            own = os.path.join(base, name, "kit")
+            for sub in ("wrightcrew", "tools", "templates", "examples"): shutil.copytree(os.path.join(kit, sub), os.path.join(own, sub))
+            r = demo_in(own, os.path.join(base, name, "my demo"))
+            end = r.stdout.split("git log in the demo repo:")[-1]
+            assert r.returncode == 0 and re.search(r"^DEMO-1 +reviewed", end, re.M), f"{ascii(name)}: rc {r.returncode}: {ascii(end[-300:] + r.stderr[-300:])}"
+    finally: drop(base)
+
+def t_demo_review_fails():   # [WCACCENT-1] a review that writes no report ends the demo at once
+    planted("examples/fake_agent.py", 'if cid.endswith("-REV"):', 'if cid.endswith("-REV"):\n    sys.exit(1)', 1, "FAILED", 20)
+
+def t_demo_review_findings():   # a review that found something ends it at once too
+    planted("examples/fake_agent.py", 'f.write("CLEAN\\n', 'f.write("FINDINGS (1)\\n', 1, "FAILED", 20)
+
+def t_demo_slow_close():   # the review is `landed` for a moment before its card turns `reviewed`: that is not a failure
+    planted("wrightcrew/driver.py", 'if first == "CLEAN": update_item', 'time.sleep(1)\n    if first == "CLEAN": update_item', 0, "OK:")
 
 def t_agents_template():   # I4: the template carries no release history and every path it cites exists after the quick-start copy
     import re
@@ -489,9 +549,8 @@ def t_agents_template():   # I4: the template carries no release history and eve
     assert os.path.exists(tpl), "templates/AGENTS.md is missing"
     text = open(tpl, encoding="utf-8").read()
     assert "P-02" not in text and "§9" not in text and "9. Versioning" not in text, "template carries P-02 or the release section"
-    readme = open(os.path.join(kit, "README.md"), encoding="utf-8").read()
-    step1 = readme.split("1. Copy ")[1].split("2. Copy ")[0]
-    for need in ("docs/", "templates/AGENTS.md", "docs/adr/"): assert need in step1, f"README step 1 does not mention {need}"
+    step1 = open(os.path.join(kit, "docs", "pipeline.md"), encoding="utf-8").read().split("## 0. Use the full set")[1].split("\n## ")[0]
+    for need in ("docs/", "templates/AGENTS.md", "docs/adr/"): assert need in step1, f"pipeline.md, the full set, does not mention {need}"
     d = tempfile.mkdtemp(prefix="wrightcrew copy ")
     try:
         for name in ("wrightcrew", "templates", "tools", "scripts", "tests", "docs"): shutil.copytree(os.path.join(kit, name), os.path.join(d, name))
@@ -596,7 +655,7 @@ def t_docs_sweep():   # item 8: each minor from the review is closed (a reader-v
     assert "Nothing a maker writes runs" not in readme, "README still claims nothing a maker writes runs unchecked"
     assert "Every rule names the failure" not in readme, "README still claims every rule names a failure"
     assert "pi.dev" in readme, "README does not explain or link pi"
-    assert "v0.4.0 was checked" in readme, "README Checked line stops before v0.4.0"
+    assert re.search(r"(?m)^## v0\.4\.0 .*checked by fresh", rd("CHANGELOG.md")), "CHANGELOG does not say who checked v0.4.0"
     l21 = next(ln for ln in rd("docs/lessons.md").splitlines() if ln.startswith("| **L-21**"))
     assert "taskkill" in l21, "L-21 does not match the runner (taskkill /T)"
     assert "Job Object" not in l21.split("(the example runner")[0], "L-21 still gives the Job Object as the rule"
@@ -608,6 +667,337 @@ def t_docs_sweep():   # item 8: each minor from the review is closed (a reader-v
     for rel in ("docs/guidance.md", "CHANGELOG.md"):
         assert "WRIGHTCREW_FINDINGS_20261021.md`" not in rd(rel) and "LOCAL_SCORECARD.md`" not in rd(rel), f"{rel} still cites a private file as if it could be opened"
     assert "private" in rd("docs/lessons.md").splitlines()[2], "lessons.md header does not say its sources are private"
+
+# ---------- the card's own test (--test): the driver runs it before and after the work ----------
+for k in [k for k in os.environ if k.upper() in ("PYTHONDONTWRITEBYTECODE", "NODEFAULTCURRENTDIRECTORYINEXEPATH")]:
+    del os.environ[k]   # an agent's shell may set these; a user's terminal does not, and each of them hides a fault
+HEAD = "import os, subprocess, sys, time\nsys.path.insert(0, 'src')\nimport m\ndone = open('src/a.txt').read() != 'a\\n'\n"
+BODY = {"plain": "sys.exit(0 if done else 'not done')\n",
+        "hang": "c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(90)'])\nopen('child.pid', 'w').write(str(c.pid))\nc.wait()\n",
+        "slow_before": "if not done: open('mark.txt', 'w').close(); time.sleep(90)\n",
+        "slow_after": "if not done: sys.exit('not done')\nopen('mark.txt', 'w').close(); time.sleep(8)\n",
+        "leaves": "open('src/left.txt', 'w').write('x')\nsys.exit('red')\n",
+        "leaves_green": "if not done: sys.exit('not done')\nopen('src/cov.dat', 'w').write('x')\n"}
+T_CMD = f'"{sys.executable}" tests/t.py'
+QUEUED = ("--state", "queued", "--maker", "small-model", "--checker", "large-model")
+
+def test_repo(mode="land", body="plain", **cfg_more):
+    d = make_repo(); os.makedirs(os.path.join(d, "tests"))
+    for rel, text in (("mode.txt", mode), ("src/m.py", ""), ("tests/t.py", HEAD + BODY[body]), ("tests/helper.txt", "h\n"),
+                      ("tests/t.cmd", f'@"{sys.executable}" tests\\t.py\n'), ("tests/t.sh", f'#!/bin/sh\nexec "{sys.executable}" tests/t.py\n')):
+        open(os.path.join(d, rel), "w", newline="\n").write(text)
+    os.chmod(os.path.join(d, "tests", "t.sh"), 0o755)
+    sh(["git", "add", "src", "tests"], d); sh(["git", "commit", "-qm", "test for A"], d)
+    cp = os.path.join(d, "wrightcrew.config.json"); c = json.load(open(cp)); c.update(review_after_builder=False, poll_s=0.2, **cfg_more); json.dump(c, open(cp, "w"))
+    return d
+
+def add(d, cmd=T_CMD, files=("tests",)):
+    r = drv(d, "add", "A", "builder", "prompts/p.md", *QUEUED, "--test", cmd, *(["--test-files", *files] if files else []))
+    assert r.returncode == 0, f"add --test refused (rc {r.returncode}): {(r.stdout + r.stderr)[-200:]!r}"
+
+def queue_of(d): return json.load(open(os.path.join(d, ".wrightcrew", "run", "queue.json"), encoding="utf-8"))
+def lane_ran(d): return os.path.exists(os.path.join(d, ".wrightcrew", "run", "lane_A_a1_launch.txt"))
+
+def proven(mode, want, words, body="plain", cmd=T_CMD, files=("tests",), lane=True, streak=None, **cfg_more):
+    d = test_repo(mode, body, **cfg_more)
+    try:
+        add(d, cmd, files); q = run_until_idle(d); it = state(q, "A")
+        assert it["state"] == want and words in it["note"], f"A is {it['state']}: {it['note']!r} (wanted {want}: {words!r})"
+        assert lane_ran(d) == lane, "a lane started although the card cannot be proven" if not lane else "no lane started"
+        assert streak is None or q["builder_fail_streak"] == streak, f"fail streak {q['builder_fail_streak']}"
+    finally: rmtree(d)
+
+def refused(words, cmd=T_CMD, files=("tests",)):
+    d = test_repo()
+    try:
+        r = drv(d, "add", "A", "builder", "prompts/p.md", *QUEUED, "--test", cmd, *(["--test-files", *files] if files else []))
+        assert r.returncode == 1 and words in r.stderr + r.stdout, f"rc {r.returncode}: {(r.stdout + r.stderr)[-200:]!r}"
+    finally: rmtree(d)
+
+def t_test_changed_before_lane():
+    d = test_repo()
+    try:
+        add(d); open(os.path.join(d, "tests", "t.py"), "a").write("# other card\n")
+        it = state(run_until_idle(d), "A")
+        assert it["state"] == "draft" and "changed since the card was added" in it["note"] and not lane_ran(d), f"A is {it['state']}: {it['note']!r}"
+    finally: rmtree(d)
+
+def t_test_hangs():
+    d = test_repo(body="hang", test_timeout_s=3)
+    try:
+        add(d); it = state(run_until_idle(d), "A")
+        assert it["state"] == "draft" and "longer than test_timeout_s" in it["note"] and not lane_ran(d), f"A is {it['state']}: {it['note']!r}"
+        sys.path.insert(0, os.path.dirname(os.path.abspath(DRIVER))); import driver as D
+        sys.path.pop(0); sys.modules.pop("driver", None)
+        pid = int(open(os.path.join(d, "child.pid")).read())
+        assert not D.pid_alive(pid), f"the test's child process {pid} is still alive"
+    finally: rmtree(d)
+
+def stop_during(body, want, words, **cfg_more):
+    d = test_repo(body=body, **cfg_more)
+    try:
+        add(d); rd = os.path.join(d, ".wrightcrew", "run")
+        p = subprocess.Popen([sys.executable, DRIVER, "run"], cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            end = time.time() + 40
+            while time.time() < end and not os.path.exists(os.path.join(d, "mark.txt")): time.sleep(0.2)
+            assert os.path.exists(os.path.join(d, "mark.txt")), "the card's test did not start"
+            open(os.path.join(rd, "STOP"), "w").write("x"); p.wait(60)
+        finally:
+            if p.poll() is None: open(os.path.join(rd, "STOP"), "w").write("x"); p.wait(60)
+        q = queue_of(d); it = state(q, "A")
+        assert it["state"] == want and words in it["note"], f"A is {it['state']}: {it['note']!r}"
+        assert q["builder_fail_streak"] == 0, f"a stop gave fail streak {q['builder_fail_streak']}"
+    finally: rmtree(d)
+
+def t_corrected_with_set_state():
+    d = test_repo()
+    try:
+        add(d, "no_such_tool_xyz tests/t.py")
+        assert state(run_until_idle(d), "A")["state"] == "draft", "a command that cannot start was not sent back"
+        os.remove(os.path.join(d, ".wrightcrew", "run", "STOP")); os.remove(os.path.join(d, ".wrightcrew", "run", "driver.log"))
+        r = drv(d, "set-state", "A", "queued", "--test", T_CMD)
+        assert r.returncode == 0, r.stdout + r.stderr
+        it = state(run_until_idle(d), "A")
+        assert it["state"] == "landed", f"A is {it['state']}: {it['note']!r}"
+    finally: rmtree(d)
+
+def t_started_elsewhere():   # a script of the project, `repo_root` a full path, the driver started from another folder
+    d = test_repo(); other = tempfile.mkdtemp(prefix="wrightcrew elsewhere ")
+    try:
+        cp = os.path.join(d, "wrightcrew.config.json"); c = json.load(open(cp)); c["repo_root"] = d; json.dump(c, open(cp, "w"))
+        script = "tests/t.cmd" if os.name == "nt" else "tests/t.sh"
+        add(d, script)
+        p = subprocess.Popen([sys.executable, DRIVER, "--config", cp, "run"], cwd=other, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        logf = os.path.join(d, ".wrightcrew", "run", "driver.log"); end = time.time() + 40
+        while time.time() < end and p.poll() is None and not (os.path.exists(logf) and "nothing runnable" in open(logf, encoding="utf-8").read()): time.sleep(0.3)
+        open(os.path.join(d, ".wrightcrew", "run", "STOP"), "w").write("x"); p.wait(60)
+        it = state(queue_of(d), "A")
+        assert it["state"] == "landed", f"A is {it['state']}: {it['note']!r}"
+    finally: rmtree(d); rmtree(other)
+
+def t_no_test_named():
+    d = test_repo("lie")
+    try:
+        drv(d, "add", "A", "builder", "prompts/p.md", *QUEUED)
+        it = state(run_until_idle(d), "A")
+        assert it["state"] == "landed" and it["note"] == "no test named", f"A is {it['state']}: {it['note']!r}"
+    finally: rmtree(d)
+
+WIN_ONLY = [("test: a python.cmd left in the project folder is not taken", lambda: proven("shim", "failed", "claim not proven", cmd="python tests/t.py"))] if os.name == "nt" else []
+if os.name == "nt": WIN_ONLY += [
+    ("test: an unlisted script in another letter case is refused", lambda: refused("the command uses tests/t.py", cmd=f'"{sys.executable}" Tests/T.py', files=("tests/helper.txt",)))]
+TEST_CASES = [
+    ("test: honest work lands", lambda: proven("land", "landed", "rc=0", streak=0)),
+    ("test: a false claim is failed", lambda: proven("lie", "failed", "claim not proven", streak=1)),
+    ("test: a changed test is failed", lambda: proven("bend", "failed", "changed during the work: tests/t.py")),
+    ("test: a new file in a named folder is failed", lambda: proven("new_file", "failed", "changed during the work: tests/skip_all.txt")),
+    ("test: a deleted file in a named folder is failed", lambda: proven("del_file", "failed", "changed during the work: tests/helper.txt")),
+    ("test: changed between add and the lane -> draft", t_test_changed_before_lane),
+    ("test: --test without --test-files is refused", lambda: refused("add --test-files", files=())),
+    ("test: a list without the command's script is refused", lambda: refused("the command uses tests/t.py", files=("tests/helper.txt",))),
+    *WIN_ONLY,
+    ("test: green before the work -> draft, no lane", lambda: proven("land", "draft", "passes before the work", cmd=f'"{sys.executable}" -c pass', lane=False)),
+    ("test: a command that cannot start -> draft", lambda: proven("land", "draft", "cannot start", cmd="no_such_tool_xyz tests/t.py", lane=False)),
+    ("test: a hanging test -> draft, no process left", t_test_hangs),
+    ("test: files left before the work -> draft", lambda: proven("land", "draft", "src/left.txt", body="leaves", lane=False)),
+    ("test: files left only when it passes -> failed", lambda: proven("land", "failed", "passes but leaves files", body="leaves_green")),
+    ("test: stop during the first run -> queued", lambda: stop_during("slow_before", "queued", "")),
+    ("test: stop during the second run -> failed, not counted", lambda: stop_during("slow_after", "failed", "stopped while the card's test ran")),
+    ("test: a gentle stop lets the second run finish", lambda: stop_during("slow_after", "landed", "rc=0", stop_kills_running_lane=False)),
+    ("test: a card corrected with set-state lands", t_corrected_with_set_state),
+    ("test: a project script, driver started from another folder", t_started_elsewhere),
+    ("test: no test named works as before, and says so", t_no_test_named)]
+
+# [WCRUN-1] the running driver obeys the queue and the config, and names the cause
+def live(mode="land", **cfg_more):
+    """A repo whose driver is started by `running`; poll_s is short, the idle wait stays the driver's own."""
+    d = make_repo(); open(os.path.join(d, "mode.txt"), "w").write(mode)
+    cp = os.path.join(d, "wrightcrew.config.json"); c = json.load(open(cp)); c.update({"poll_s": 0.2, "review_after_builder": False, **cfg_more}); json.dump(c, open(cp, "w"))
+    return d
+
+def log_text(d):
+    p = os.path.join(d, ".wrightcrew", "run", "driver.log")
+    return open(p, encoding="utf-8").read() if os.path.exists(p) else ""
+
+def until(cond, seconds, what):
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            if cond(): return
+        except (OSError, ValueError, KeyError, StopIteration): pass
+        time.sleep(0.2)
+    raise AssertionError(f"not within {seconds} s: {what}")
+
+def running(d, body):
+    p = subprocess.Popen([sys.executable, DRIVER, "run"], cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try: body(p)
+    finally:
+        os.makedirs(os.path.join(d, ".wrightcrew", "run"), exist_ok=True)
+        open(os.path.join(d, ".wrightcrew", "run", "STOP"), "w").write("x")
+        try: p.wait(30)
+        except subprocess.TimeoutExpired: p.kill(); p.wait()
+
+def in_repo(body, mode="land", **cfg_more):
+    d = live(mode, **cfg_more)
+    try: body(d)
+    finally: rmtree(d)
+
+def queued(d, *ids):
+    for i in ids: assert drv(d, "add", i, "builder", "prompts/p.md", *QUEUED).returncode == 0, f"add {i} failed"
+
+def is_in(d, i, want): return state(queue_of(d), i)["state"] == want
+
+def t_late_card():
+    def body(d):
+        def go(p):
+            until(lambda: "nothing runnable" in log_text(d), 30, "the driver is idle")
+            queued(d, "A"); until(lambda: is_in(d, "A", "landed"), 10, "the card added to an idle driver has landed")
+        running(d, go)
+    in_repo(body)
+
+def t_reset_streak_wakes():
+    def body(d):
+        def go(p):
+            queued(d, "A", "B", "C")
+            until(lambda: "BLOCKED: C (fail streak)" in log_text(d) and "nothing runnable" in log_text(d), 40, "C is blocked and the driver is idle")
+            assert "reset-streak" in drv(d, "status").stdout.split("idle:")[1].splitlines()[0], "status does not name the command"
+            drv(d, "reset-streak"); until(lambda: not is_in(d, "C", "queued"), 10, "C starts after reset-streak")
+        running(d, go)
+    in_repo(body, mode="nothing")
+
+def t_model_per_role():
+    runner = [sys.executable, "fake_runner.py", "{launch}", "{log}", "{model}"]
+    roles = {"builder": {"tools": "b"}, "docs": {"tools": "d"}, "review": {"tools": "r", "model": "large", "runner": runner + ["own-runner"]}}
+    def body(d):
+        queued(d, "A"); run_until_idle(d)
+        got = open(os.path.join(d, "models.txt")).read().splitlines()
+        assert got == ["A small", "A-REV large own-runner"], f"lanes got {got}"
+        assert "WARNING: builder and review" not in log_text(d), "a warning although the two differ"
+    in_repo(body, model="small", runner=runner, roles=roles, review_after_builder=True)
+
+def t_same_model_warns():
+    def body(d):
+        run_until_idle(d)
+        assert log_text(d).count("WARNING: builder and review lanes run the same model (small)") == 1, f"log: {log_text(d)[-300:]!r}"
+    in_repo(body, model="small", review_after_builder=True)
+
+def t_names_stop_file():
+    def body(d):
+        rd = os.path.join(d, ".wrightcrew", "run"); os.makedirs(rd); open(os.path.join(rd, "STOP"), "w").write("x")
+        r = drv(d, "run"); out = (r.stdout + r.stderr).replace("\\", "/")
+        assert os.path.realpath(os.path.join(rd, "STOP")).replace("\\", "/").lower().split("/", 3)[3] in out.lower(), f"no full path: {out[-200:]!r}"
+    in_repo(body)
+
+def t_names_model_server():
+    url = "http://127.0.0.1:9/health"
+    def body(d):
+        running(d, lambda p: until(lambda: url in log_text(d), 30, "the log names the model server"))
+    in_repo(body, health_url=url)
+
+def t_note_names(mode, words):
+    def body(d):
+        queued(d, "A"); it = state(run_until_idle(d), "A")
+        assert it["state"] == "failed" and words in it["note"], f"A is {it['state']}: {it['note']!r} (wanted {words!r})"
+    in_repo(body, mode=mode)
+
+def t_exit_reviewed():
+    d = test_repo("good_exit1")
+    try:
+        cp = os.path.join(d, "wrightcrew.config.json"); c = json.load(open(cp)); c["review_after_builder"] = True; json.dump(c, open(cp, "w"))
+        add(d); it = state(run_until_idle(d), "A")
+        assert it["state"] == "reviewed" and "exit code 1" in it["note"], f"A is {it['state']}: {it['note']!r}"
+    finally: rmtree(d)
+
+def t_exit_guard(mode, words):
+    for w in words: proven(mode, "failed", w, streak=1)
+
+def t_driver_error_not_landed():   # guard: rc -1 is the driver's own error, not the agent's exit code
+    d = test_repo()
+    try:
+        code = ("import importlib.util, sys; s = importlib.util.spec_from_file_location('w', sys.argv[1]); w = importlib.util.module_from_spec(s); "
+                "s.loader.exec_module(w); c = w.load_config('wrightcrew.config.json'); w.test_after = lambda *x: ''; h = w.git(c, 'rev-parse', 'HEAD')[1].strip(); "
+                "open('src/a.txt', 'a').write('A'); w.git(c, 'add', 'src/a.txt'); w.git(c, 'commit', '-qm', '[A] x'); "
+                "print(w.decide(c, {'id': 'A', 'role': 'builder', 'attempts': 1, 'test': 't'}, -1, 'driver error: boom', h)[0])")
+        r = sh([sys.executable, "-B", "-c", code, DRIVER], d)
+        assert r.stdout.strip() == "failed", f"rc {r.returncode}: {(r.stdout + r.stderr)[-200:]!r}"
+    finally: rmtree(d)
+
+def t_bad_config():
+    d = make_repo()
+    try:
+        open(os.path.join(d, "wrightcrew.config.json"), "w").write('{"roles": {"builder": {}},\n "runner": ["C:\\kit\\tools\\run_lane.example.py"]}\n')
+        r = drv(d, "status"); out = r.stdout + r.stderr
+        assert r.returncode != 0 and "Traceback" not in out and len(out.strip().splitlines()) == 1, f"rc {r.returncode}: {out[-300:]!r}"
+        assert all(w in out for w in ("wrightcrew.config.json", "line 2", "write /")), out
+    finally: rmtree(d)
+
+def t_control_char():
+    d = make_repo()
+    try:
+        open(os.path.join(d, "wrightcrew.config.json"), "w").write('{"roles": {"builder": {}}, "runner": ["py", "C:\\tools\\run.py"]}\n')
+        r = drv(d, "status"); out = (r.stdout + r.stderr).strip()
+        assert r.returncode != 0 and len(out.splitlines()) == 1, f"rc {r.returncode}: {out[-300:]!r}"
+        assert all(w in out for w in ("runner[1]", "control character", "write /")), out
+    finally: rmtree(d)
+
+def t_plain_config():   # guard: forward slashes and doubled backslashes load
+    d = make_repo()
+    try:
+        open(os.path.join(d, "wrightcrew.config.json"), "w").write('{"roles": {"builder": {}}, "runner": ["C:/tools/run.py", "C:\\\\tools\\\\run.py"]}\n')
+        r = drv(d, "status"); assert r.returncode == 0, (r.stdout + r.stderr)[-300:]
+    finally: rmtree(d)
+
+def t_status_report_path():
+    d = test_repo()
+    try:
+        cp = os.path.join(d, "wrightcrew.config.json"); c = json.load(open(cp)); c["review_after_builder"] = True; json.dump(c, open(cp, "w"))
+        add(d); assert state(run_until_idle(d), "A")["state"] == "reviewed", "not reviewed"
+        line = next(x for x in drv(d, "status", "--all").stdout.splitlines() if " A " in x)
+        assert "report=" in line and "reviews" in line and "A-REV.md" in line, line
+    finally: rmtree(d)
+
+def t_idle_is_quiet():   # guard
+    def body(d):
+        def go(p):
+            until(lambda: "nothing runnable" in log_text(d), 30, "the driver is idle")
+            before = len(log_text(d).splitlines()); time.sleep(10)
+            more = len(log_text(d).splitlines()) - before
+            assert more <= 1, f"{more} new log lines in 10 s with nothing new"
+        running(d, go)
+    in_repo(body)
+
+def t_stop_while_idle():   # guard
+    def body(d):
+        def go(p):
+            until(lambda: "nothing runnable" in log_text(d), 30, "the driver is idle")
+            drv(d, "stop"); p.wait(10)
+        running(d, go)
+    in_repo(body)
+
+RUN_CASES = [
+    ("run: a card added to an idle driver starts", t_late_card),
+    ("run: the third card starts after reset-streak; status names the command", t_reset_streak_wakes),
+    ("run: a role's own model and runner win", t_model_per_role),
+    ("run: the same model for builder and review is warned once", t_same_model_warns),
+    ("run: a leftover stop file is named with its path", t_names_stop_file),
+    ("run: a dead model server is named with its address", t_names_model_server),
+    ("run: a dirty guarded path names the file", lambda: t_note_names("leaves_file", "src/notes.tmp")),
+    ("run: an agent error names the exit code", lambda: t_note_names("exit3", "exit code 3")),
+    ("run: exit 1 after a good commit, test green -> landed, the note names the code", lambda: proven("good_exit1", "landed", "exit code 1", streak=0)),
+    ("run: the runner's time limit (124) after a good commit -> landed", lambda: proven("good_exit124", "landed", "exit code 124", streak=0)),
+    ("run: exit 1 after a good commit, reviews on -> reviewed", t_exit_reviewed),
+    ("run: a false claim with exit 1 -> failed, test and code named", lambda: t_exit_guard("lie_exit1", ("claim not proven", "exit code 1"))),
+    ("run: a changed test with exit 1 -> failed", lambda: t_exit_guard("bend_exit1", ("changed during the work: tests/t.py",))),
+    ("run: a half-done file with exit 1 -> failed", lambda: t_exit_guard("dirty_exit1", ("guarded paths dirty", "exit code 1"))),
+    ("run: no test named, exit 1 after a commit -> failed", lambda: t_note_names("good_exit1", "exit code 1")),
+    ("run: a driver error after a commit -> failed", t_driver_error_not_landed),
+    ("run: a config that is not JSON ends in one readable line", t_bad_config),
+    ("run: a config value with a control character ends in one line naming the key", t_control_char),
+    ("run: a config with / or doubled backslashes loads", t_plain_config),
+    ("run: status --all names the report of a reviewed card", t_status_report_path),
+    ("run: idle with nothing new stays quiet", t_idle_is_quiet),
+    ("run: stop works while idle", t_stop_while_idle)]
 
 def t_nothing_left():   # runs last: no temp folder of this run stays behind, and each case removed its own
     own = os.listdir(BASE)
@@ -642,7 +1032,11 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("I3 read-only violation pauses builders and flags the parent", t_readonly_violation_pauses_builders),
              ("B1 example runner, agent cannot start -> note says so", t_example_runner_missing_agent),
              ("I5 example config deadline is in the future; run starts", t_example_config_deadline),
-             ("demo: examples/demo.py reaches reviewed from a path with a space", t_demo),
+             ("demo: one card reviewed, one false claim failed, from a path with a space", t_demo),
+             ("demo: the kit and the demo in folders with accented and Chinese names", t_demo_accented),
+             ("demo: a failed review ends it at once", t_demo_review_fails),
+             ("demo: a review with findings ends it at once", t_demo_review_findings),
+             ("demo: a slow write after the review is not a failure", t_demo_slow_close),
              ("I4 AGENTS template: no P-02/section 9; cited paths exist after the copy", t_agents_template),
              ("I7 status shows idle minutes", t_status_idle_minutes),
              ("I9 status names dirty guarded files and the fix; nothing cleans them", t_status_names_dirty_files),
@@ -652,6 +1046,7 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("I10 tests never name the bare interpreter 'python'", t_no_bare_python_in_tests),
              ("I10 release_check passes on a consistent copy, fails on a changed README number", t_release_check),
              ("I8 docs sweep: claims scoped, minors closed, launch path quoted", t_docs_sweep),
+             *TEST_CASES, *RUN_CASES,
              ("0 temp folders left after the run", t_nothing_left)]:
     case(n, f)
 for r, n in results: print(f"{r:<4} {n}")

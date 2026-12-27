@@ -204,6 +204,51 @@ def t_cli_exit_codes():
         assert run(["--config", c, "nonsense"])[0] == 2 and run(["--config", os.path.join(d, "none.json"), "check"])[0] == 2
 
 
+def t_find_closest():   # [WCFIND-1] a miss with one shared word leads somewhere and says it is no answer
+    with tempfile.TemporaryDirectory() as d:
+        c = profile(d)
+        rc, out, _ = run(["--config", c, "find", "paraffin submarine volcano"])
+        lines = out.rstrip().split("\n")
+        assert rc == 1 and any(x.startswith("CLOSEST K-1 |") for x in lines), (rc, out)
+        assert lines[-1].startswith("nothing found with most of these words"), (rc, out)
+
+
+def t_find_closest_free_places():   # partial hits keep their places and CLOSEST fills the rest
+    with tempfile.TemporaryDirectory() as d:
+        write(d, "r.md", "| Id | Words |\n|---|---|\n" + "".join(f"| K-{i} | alpha beta number {i} |\n" for i in (1, 2))
+              + "".join(f"| K-{i} | alpha only {i} |\n" for i in range(3, 9)))
+        c = write(d, "c.json", json.dumps({"root": ".", "sources": [{"name": "r", "path": "r.md", "reader": "table_rows",
+                                                                    "id_pattern": "K-[0-9]+", "kind": "ruling"}]}))
+        rc, out, _ = run(["--config", c, "find", "alpha beta gamma"])
+        lines = out.rstrip().split("\n")
+        assert rc == 3 and sum(x.startswith("PARTIAL K-") for x in lines) == 2 and sum(x.startswith("CLOSEST K-") for x in lines) == 3, out
+        assert lines[-1] == cli.PARTIAL_LINE, out
+
+
+def t_find_closest_and_raw():   # raw lines are never pushed out by CLOSEST lines
+    with tempfile.TemporaryDirectory() as d:
+        c = profile(d)
+        rc, out, _ = run(["--config", c, "find", "toaster crumbs tray", "paraffin submarine volcano"])
+        lines = out.rstrip().split("\n")
+        assert rc == 3 and lines[0].startswith("RAW, not a record") and lines[1].startswith("CLOSEST "), (rc, out)
+        rc, out, _ = run(["--config", c, "find", "toaster crumbs tray", "paraffin submarine volcano", "--budget", "200"])
+        assert "RAW, not a record" in out and "CLOSEST " not in out, (rc, out)
+
+
+def t_find_closest_guards():   # the same on the old code
+    with tempfile.TemporaryDirectory() as d:
+        c = profile(d)
+        rc, out, _ = run(["--config", c, "find", "submarine volcano glacier"])
+        assert rc == 1 and out.strip() == "nothing found", (rc, out)
+        rc, out, _ = run(["--config", c, "find", "lanterns trimmed paraffin"])
+        assert rc == 0 and "CLOSEST" not in out, (rc, out)
+        rc, out, _ = run(["--config", c, "find", "office submarine volcano", "--public"])
+        assert "blue mug" not in out and "CLOSEST" not in out, (rc, out)
+        for budget in (400, 180):
+            rc, out, _ = run(["--config", c, "find", "paraffin submarine volcano", "--budget", str(budget)])
+            assert len(out.rstrip("\n").encode("utf-8")) <= budget, (budget, out)
+
+
 def t_cli_public_drops_private_and_session():
     with tempfile.TemporaryDirectory() as d:
         c = profile(d)
@@ -912,7 +957,11 @@ for n, f in [("record: one-line text, the per-record codes", t_record_checks),
              ("test: counts reworded rows found only by a phrase", t_test_counts_phrase_only_rows),
              ("examples: the new reworded rows fail without phrases and pass with them", t_examples_need_their_phrases),
              ("reword line: counts phrasings used (distinct, after one-word skips), not arguments", t_reword_line_counts_used_phrasings),
-             ("readers drop a leading BOM: phrase file, pipe_lines and notes", t_bom_dropped_by_the_reader)]:
+             ("readers drop a leading BOM: phrase file, pipe_lines and notes", t_bom_dropped_by_the_reader),
+             ("find: a miss with a shared word lists CLOSEST, exit 1", t_find_closest),
+             ("find: CLOSEST fills the free places after PARTIAL", t_find_closest_free_places),
+             ("find: CLOSEST never pushes a raw line out", t_find_closest_and_raw),
+             ("find: nothing shared, full hit, --public and the byte limit", t_find_closest_guards)]:
     case(n, f)
 for r, n in results: print(f"{r:<4} {n}")
 print(f"{sum(r == 'ok' for r, _ in results)} ok / {sum(r == 'FAIL' for r, _ in results)} FAIL")

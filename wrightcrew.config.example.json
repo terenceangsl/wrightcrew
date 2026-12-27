@@ -4,7 +4,7 @@
   "runtime_dir": ".wrightcrew/run",
   "deadline": "2099-12-31T23:59:59",
   "stop_files": ["STOP", "USER_BACK"],
-  "guarded_paths": ["src", "dist"],
+  "guarded_paths": ["src"],
   "health_url": "http://127.0.0.1:8080/v1/models",
   "model": "local-model-name",
   "runner": ["python", "tools/run_lane.example.py", "--timeout", "{timeout}", "--log", "{log}", "--launch", "{launch}", "--", "pi", "-p", "--mode", "json", "--provider", "local", "--model", "{model}", "--tools", "{tools}"],
@@ -14,11 +14,10 @@
   "roles": {
     "builder": {"tools": "read,edit,write,bash"},
     "docs":    {"tools": "read,write,bash"},
-    "review":  {"tools": "read,write,bash"}
+    "review":  {"tools": "read,write,bash", "model": "another-model-name"}
   },
   "review_after_builder": true,
   "review_template": "templates/review_prompt.md",
-  "refill_prompt": "templates/refill_prompt.md",
   "refill_autoqueue": false,
   "refill_role": "docs",
   "max_open_drafts": 6,

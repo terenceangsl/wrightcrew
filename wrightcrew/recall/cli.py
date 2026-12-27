@@ -31,7 +31,7 @@ labelled `RAW, not a record`. With no full hit and fewer than 5 phrasings used (
 five short rewordings; stdout and the exit code are the same with or without it.
 Output line: [PRIVATE ][PARTIAL ]id | kind | date | src | match N/M | snippet [-> replaced by <id>]
 --public drops private and session records when they are loaded; a dropped replacement prints "replaced (not public)".
-Exit codes: find 0 a full hit, 3 partial hits or raw lines only, 1 nothing found; get 0 found, 1 absent;
+Exit codes: find 0 a full hit, 3 partial hits or raw lines only, 1 nothing found with most of the words (the closest records are listed as CLOSEST); get 0 found, 1 absent;
 check and test 0 pass, 1 fail; 2 usage or a refused config. Standard library only; no network.
 """
 import argparse, contextlib, io, json, math, os, re, subprocess, sys, time
@@ -50,6 +50,7 @@ KIND_WEIGHT = {"ruling": 1.5, "canon": 1.5, "statement": 1.25, "lesson": 1.25, "
 PARTIAL_LINE = "partial matches only: treat as not found unless a line clearly answers"
 RAW_LINE = "raw words only, no record: treat as not found unless a line clearly answers"
 REWORD_MIN = 5
+CLOSE_LINE = "nothing found with most of these words; these are the closest records, the right one may be missing"
 REWORD_LINE = ("recall: little or nothing found in the records. Before you say it is not recorded, run find again with "
                "five short phrasings, 2 to 3 words each, in other everyday words for the same thing: "
                'find "<2-3 words>" "<2-3 words>" "<2-3 words>" "<2-3 words>" "<2-3 words>"')
@@ -276,7 +277,7 @@ def used_phrasings(recs, phrasings, warn=False):
     return plist
 
 
-def rank(recs, phrasings, k=5, kind=None, weights=None, warn=False):
+def rank(recs, phrasings, k=5, kind=None, weights=None, warn=False, coverage=None):
     """[Hit] best first: exact id, then full hits, then partial hits; score order inside each group, newer first on
     an exact tie. Each phrasing is scored on its own; a record keeps its best phrasing."""
     if isinstance(phrasings, str):
@@ -295,7 +296,7 @@ def rank(recs, phrasings, k=5, kind=None, weights=None, warn=False):
     avg = (sum(sum(d.values()) for d in docs) / n) or 1.0
     best = {}
     for q, ids in plist:
-        need = math.ceil(COVERAGE * len(q) - 1e-9)
+        need = max(1, math.ceil((COVERAGE if coverage is None else coverage) * len(q) - 1e-9))
         sq = {t: stem(t) for t in q}
         df = {t: sum(1 for d in docs if sq[t] in d) for t in q}
         idf = {t: math.log(1 + (n - df[t] + 0.5) / (df[t] + 0.5)) for t in q}
@@ -411,6 +412,12 @@ def cmd_find(a, cfg, recs):
     lines = [hit_line(h, a.why) for h in hits]
     raw = [] if (full or a.public or a.no_raw) else raw_tier(cfg, a.words)
     lines += raw
+    near = []
+    if not full and len(hits) < a.k:   # fill the free places with the best records that share at least one word
+        have = {id(h.rec) for h in hits}
+        more = rank(recs, a.words, k=a.k + len(hits), kind=a.kind, weights=cfg["kind_weights"], coverage=0)
+        near = [h for h in more if id(h.rec) not in have][:a.k - len(hits)]
+    lines += [hit_line(h, a.why).replace("PARTIAL ", "CLOSEST ", 1) for h in near]   # last, so the byte limit drops them first
     if full:
         print("\n".join(cut(lines, a.budget)))
         return 0
@@ -418,9 +425,9 @@ def cmd_find(a, cfg, recs):
         print("nothing found")
         rc = 1
     else:
-        tail = PARTIAL_LINE if hits else RAW_LINE
+        tail = PARTIAL_LINE if hits else CLOSE_LINE if near else RAW_LINE
         print("\n".join(cut(lines, a.budget - len(tail.encode("utf-8")) - 1) + [tail]))
-        rc = 3
+        rc = 3 if (hits or raw) else 1
     if len(used_phrasings(recs, a.words)) < REWORD_MIN:  # phrasings really used; weak result only (rc 1 or 3)
         print(REWORD_LINE, file=sys.stderr)
     return rc

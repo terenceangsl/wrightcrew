@@ -12,7 +12,7 @@ The six ideas below are **patterns, not code**. The kit does not ship them. Each
 |---|---|
 | 1. State in files | writing state to files: **proven**, in use for months, the kit relies on it. The generated status page: being tried |
 | 2. A start only reads | being tried |
-| 3. Results go to an event box | being tried |
+| 3. Results go to an event box | being tried; the waiting rule below helped in one project, two days |
 | 4. One digest for the lead | being tried |
 | 5. An alarm that does not depend on what it guards | being tried |
 | 6. Repair only what can be rebuilt | being tried |
@@ -59,6 +59,7 @@ flowchart TD
 - **Fault seen:** workers reported by message. A worker that ended or died sent none, and the lead went on waiting. Separately, a run once sat idle for 7 hours because the lead did nothing between messages.
 - **Pattern:** every worker writes a result as one small record into one folder or append-only file. Starting a worker writes a record too, with an age limit: no result within it is itself a case. A record says at least which card, who, pass or fail, and when. A "pass" counts only with a stamp of the files that were checked and a checker who is not the builder.
 - **Test:** kill a worker silently; post a pass with no stamp; post the same result twice; let two workers take one card. Nothing is lost, and nothing is marked ready.
+- **Measured:** the lead stopped waiting inside a turn; a small script waits, results lie in files. Messages over 10 minutes late: worst day before, 9 of 74 (longest 5.6 hours); on the day of the change and the day after, 1 of 243. Limits: delivery, not reaction; one project, two days; other changes at the same time.
 - **Unnecessary if:** the harness reported every child's end, including a death, in a form a script can check.
 
 ## 4. One digest for the lead

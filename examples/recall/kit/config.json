@@ -1,0 +1,6 @@
+{
+  "root": "../../..",
+  "sources": [
+    {"name": "lessons", "path": "docs/lessons.md", "reader": "table_rows", "id_pattern": "L-[0-9]+", "kind": "lesson", "privacy": "public"}
+  ]
+}
