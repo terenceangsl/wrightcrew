@@ -23,7 +23,7 @@ All state lives in **one file**, `.wrightcrew/run/queue.json`, and it is changed
 
 ## 0. Use the full set
 One card needs only the config and `templates/review_prompt.md` (README). For the whole way of working, copy `wrightcrew/`, `templates/`, `tools/`, `scripts/`, `tests/` and the whole `docs/` folder into your project. Copy `templates/AGENTS.md` to `AGENTS.md` in your project root and fill in its `<<like this>>` parts (the kit's own root `AGENTS.md` carries Wrightcrew's release rules; leave it behind). Start `docs/STATE.md` and `docs/goals.md` from the templates, and create an empty `docs/adr/` folder.
-Before you trust a change to the driver, run `python tests/smoke_test.py` (about seven minutes) and `python tests/test_run_lane.py`.
+Before you trust a change to the driver, run `python tests/smoke_test.py` (15 to 20 minutes on a Windows PC) and `python tests/test_run_lane.py`.
 
 ## 1. Make (planner)
 - For a card with rules in it, first fill in `templates/plan_check.md`: the problem and its root before any solution.
@@ -45,7 +45,9 @@ Before you trust a change to the driver, run `python tests/smoke_test.py` (about
 ## 3. Build (the driver plus a local lane)
 - The driver takes the first `queued` item in `order`, writes a launch file (the task line first, plus a shell-safety
   block), and runs the runner with the role's tool set and a timeout.
-- **Preconditions** for builder items: the guarded paths are clean, and the builder-failure streak is below the limit.
+- **Preconditions** for builder items: the guarded paths are clean, the builder-failure streak is below the limit, and no other builder card holds
+  unproven work (section 4b). With `review_after_builder` on, `run` refuses to start without `roles.review` or without the file that
+  `review_template` names; it reads that file once, at the start.
 - **The card's test** (`--test`) is run by the driver itself, never by the maker, and without a shell. Before the lane it must fail; if it passes,
   cannot start or runs longer than `test_timeout_s` (default 600), the card goes back to `draft` and no lane starts. After the lane it must pass.
   Its output is in `test_<ID>.log` beside the queue file. Every exit code but 0 counts as a failure, a typing error in the test too: the last line
@@ -76,11 +78,11 @@ Before you trust a change to the driver, run `python tests/smoke_test.py` (about
   | a `[ID] CARD-CONFLICT...` commit, guarded paths untouched | `stopped` |
   | a `[ID] CARD-CONFLICT...` commit, but the lane changed guarded paths | `failed` (the card said stop with 0 files) |
   | at least one `[ID]` commit, guarded paths clean, and exit 0 (with a test: any exit code) | `landed` (all its commit hashes recorded; an exit code other than 0 is in the note) |
-  | the same, but the card's test fails, or one of its files was changed | `failed`: `claim not proven, ...` or `the card's own test was changed during the work: ...`. The commit stays in the history: `git revert` it, or queue a fix card |
+  | the same, but the card's test fails, or one of its files was changed | `failed`: `claim not proven, ...` or `the card's own test was changed during the work: ...`. The commit stays in the history and holds the next builder card (section 4b) |
   | the same, but the passing test left files in the guarded paths, or a STOP ended it | `failed`, although the work may be good: the note says what to do. A STOP here does not count toward the builder fail streak |
   | no `[ID]` commit, non-zero exit of a card without a test, dirty guarded paths, a driver error, or ended by STOP / deadline / backstop | `failed`, with the reason in `note`. A STOP or deadline end does not count toward the builder fail streak; a backstop timeout does. A review ended by STOP, `USER_BACK` or the deadline goes back to `queued` and uses up no attempt, unless it broke the read-only rule |
-  | review/docs lane that changed guarded paths | `failed`: READ-ONLY VIOLATION; builders pause (streak set to 99) and the parent card is annotated `review findings: ...` |
-  | review lane with no report file | `failed` |
+  | review/docs lane that changed guarded paths (compared with the state just before the lane) | `failed`: READ-ONLY VIOLATION; builders pause (streak set to 99) and the parent card is annotated `review findings: ...` |
+  | review lane with no report file, with another first line than `CLEAN` or `FINDINGS`, or with an exit code other than 0 | it runs once more; if that gives no verdict either, the parent card holds (section 4b) with the note `review findings not readable: ...` |
 
 - An item never stays `running` after an error. A driver that crashed mid-lane is reconciled at the next start: a dead lane → `failed`;
   a live lane PID → the driver refuses to start until you deal with that PID. `driver.py recover` does the same by hand.
@@ -90,9 +92,41 @@ Before you trust a change to the driver, run `python tests/smoke_test.py` (about
   checker lane that looks at that card's commits (`templates/review_prompt.md`). Give `roles.review` its own `model` or `runner` in the config, so
   that the checker is not the maker's model; if both are the same, the driver says so once at the start.
 - The review covers the card's **whole commit range** (code plus record commits). A report whose first line is `CLEAN` marks
-  the card `reviewed`; `FINDINGS (n)` leaves it `landed` with a note pointing at the report.
-- Turning a finding into a fix card is done **by hand** (mentor or planner, then a checker). Fixing within the hour beats an
+  the card `reviewed`; `FINDINGS (n)` leaves it `landed` with a note pointing at the report, and it holds the next builder card (section 4b).
+- After a retry the range starts at the first try's start, and the review gets a new id (`<ID>-REV2`). Only the newest review decides.
+- The review of a fix card (`--fixes`) starts at the earliest start of the cards it repairs, and its prompt names them, their cards and why they
+  hold. So a held card is never settled on code that no review had in its range.
+- Turning a finding into a fix card is done **by hand** (mentor or planner, then a checker), with `--fixes <ID>`. Fixing within the hour beats an
   end-of-week audit of 20 stacked landings. (L-19)
+
+## 4b. The hold: nothing is built on unproven work
+A builder card that left something in the history is **unproven** until its proof is there: a `CLEAN` review when reviews are on, `landed` when
+they are off. While one is unproven, no other builder card starts; review and docs lanes go on. What counts as "left something": an `[ID]` commit,
+or any committed change in the guarded paths since the card's first try, also without its id and also after a crash. Without guarded paths, any new
+commit counts. A `CARD-CONFLICT` that changed nothing does not hold.
+
+`driver.py status` names the card, the reason and the commands. Go in this order: read the card's note; then the review report, or
+`git show <commit>`; then choose. Leave the driver running: unless a second stop is there too (see the end of this list), it goes on within seconds.
+- **The test is red, or the fault is small: a fix card.** `driver.py add <NEW-ID> builder <prompt.md> --fixes <ID> ...`. It must name every held
+  card. When it is proven itself, the driver runs the test of each card it names; if that passes, with its files unchanged, the card is settled
+  ("fixed by <NEW-ID>"). A named card without a test is settled by the fix alone.
+- **The try broke off halfway: try it again.** `driver.py set-state <ID> queued`. The held card itself may start, unless another card holds too. If
+  its own test passes already, a new try cannot start, and `status` does not offer it. After a stop nobody knows that yet: run the test first.
+- **The work is useless: take it back** with `git revert`, then `settle`. **The work is right: `settle`** alone. `driver.py settle <ID> --why
+  "<what you saw>"` means that you answer for it. The reason stays with the card and in `status --all`. This is the only way by hand: no other
+  state and no `reset-streak` ends a hold, and `set-state <ID> reviewed` is refused before it.
+- **Its review waits or runs: wait.** `CLEAN` ends the hold. `settle` is refused until then; to decide without the review, stop the driver, set the
+  review to `parked`, settle, and start the driver again.
+
+**Two failures in a row are a separate stop:** `driver.py reset-streak` ends it. **So is a dirty tree:** `settle` does not end it. `status` names
+the files. A file that a card's own test left (the driver runs that test after the lane, after a failed lane, in `recover` and before a fix settles
+the card) is named with its card: add it to `.gitignore`, or restore it if git tracks it, and let the test clean up. The driver sees a cleaned
+tree at the next change of the queue, or after 30 minutes at most, and at once after a restart.
+
+Every lane carries the environment variable `WRIGHTCREW_LANE`. Under it `settle`, `reset-streak` and `set-state ... reviewed` are refused, so an
+agent cannot answer for its own work by an honest mistake. It is no lock: an agent that wants to can remove the variable or edit the queue file.
+
+Cards from the queue file of an older driver do not hold.
 
 ## 5. Refill (when the queue is empty)
 - With `"refill_prompt": "templates/refill_prompt.md"` in the config, the driver runs that planner refill lane **once per idle period**, and only while fewer than
@@ -107,7 +141,7 @@ Before you trust a change to the driver, run `python tests/smoke_test.py` (about
 
 ## 6. Pauses and stops
 - After `max_builder_fail_streak` failed builder lanes in a row, builder items are skipped (the log names them as BLOCKED) until
-  `driver.py reset-streak`. Docs and review lanes keep running.
+  `driver.py reset-streak`. Docs and review lanes keep running. A hold (section 4b) is a pause of its own, and `reset-streak` does not end it.
 - A STOP file, `USER_BACK` or the deadline also **ends the running lane** (its process tree, by PID), unless
   `stop_kills_running_lane` is false. Sleeps check for them every 10 s. The driver removes the file that `driver.py stop` wrote when it ends; a stop file made by anyone else stays and refuses the next start.
 
@@ -115,7 +149,7 @@ Before you trust a change to the driver, run `python tests/smoke_test.py` (about
 STOP, `USER_BACK`, the deadline or a timeout can kill a builder lane mid-edit. Before the next run:
 1. `git status`: if the guarded paths are dirty, inspect the changes, then restore from the card's backup first (it holds every write-set file, the list of known failures too). `git checkout -- <paths>` alone can leave the card's line removed from that list.
 2. If `.git/index.lock` exists and no git process is running, delete it.
-3. `driver.py status`: the item is `failed`, with the reason in its note. Re-queue it (`set-state <ID> queued`) once the tree is clean. If its commit is already in, the driver refuses: run its test by hand, then `set-state <ID> landed`; no review comes by itself.
+3. `driver.py status`: the item is `failed`, with the reason in its note. Re-queue it (`set-state <ID> queued`) once the tree is clean. If its commit is already in, the driver refuses: run its test by hand, then `settle <ID> --why "<what you saw>"`; no review comes by itself.
 
 **One driver per repo** is enforced by the `driver.pid` lock: the pid is written atomically, and only its owner deletes it. An empty, unparsable or dead `driver.pid` counts as LOCKED and `run` aborts. If no driver is alive, `driver.py recover` is the only way to clear it. (L-26)
 

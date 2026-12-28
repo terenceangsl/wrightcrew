@@ -2,7 +2,7 @@
 
 **Keep AI agents honest over days of work: proof for each job, a record of what you asked, and memory that waits for your yes.**
 
-Wrightcrew is a kit for agents that work for days: finished work is checked by a script, asks and decisions are kept, and what is known can be found again. A strong model is the mentor: it writes small, exact jobs and judges the results. A cheap or local model is the student: it builds, and what it gets wrong is written down as a lesson for its next run. Only text files, git and Python's standard library: no server, no database, nothing to install. It is young: a small trial drove Claude models, no local one yet ([Status](#status)).
+Wrightcrew is a kit for agents that work for days: finished work is checked by a script, asks and decisions are kept, and what is known can be found again. A strong model is the mentor: it writes small, exact jobs and judges the results. A cheap or local model is the student: it builds, and what it gets wrong is written down as a lesson for its next run. Only text files, git and Python's standard library: no server, no database, nothing to install. It is young: so far only small trials, with Claude models and with a local one ([Status](#status)).
 
 ## See it work (about 15 seconds, no model)
 
@@ -33,7 +33,7 @@ The demo writes into its own folder, `wrightcrew-demo`. Delete it when done.
 | Agents change their own memory | A memory gate: each change waits for your yes | code | `wrightcrew/gate/`, `docs/gate.md` |
 | The same mistake again | 74 lessons, each with its incident; written recipes for a small model | guide | `docs/lessons.md`, `docs/guidance.md` |
 | The rule book only grows, or rules disagree | How a lesson becomes a check or leaves, and how to shorten without losing a protection | guide | `docs/rulebook.md`, `templates/rule_trial.md` |
-| A night run stops, runs dry or costs too much | A time limit per job, a stop after two failures, recovery after a crash, an optional planner run that drafts new cards when the queue is empty (held for review); permission and pacing advice, a health check script | code, template, guide | `tools/run_lane.example.py`, `docs/pipeline.md` (after a crash, the refill), `templates/refill_prompt.md`, `docs/permissions.md`, `docs/budget.md`, `scripts/checks.example.sh` |
+| A night run stops, runs dry or costs too much | A time limit per job, no further building after one unproven job or two failures in a row, recovery after a crash, an optional planner run that drafts new cards when the queue is empty (held for review); permission and pacing advice, a health check script | code, template, guide | `tools/run_lane.example.py`, `docs/pipeline.md` (after a crash, the refill), `templates/refill_prompt.md`, `docs/permissions.md`, `docs/budget.md`, `scripts/checks.example.sh` |
 | Logs and old records pile up | A log summary tool; record lifetimes | code, guide | `tools/lane_summary.py`, `docs/lifetimes.md` |
 | One session leads many agents | Ideas, not code (below) | guide | `docs/resilience.md` |
 | Starting from zero | Templates for cards, prompts, checks and rules; roles | template, guide | `templates/`, `docs/roles.md` |
@@ -58,7 +58,7 @@ REFUSED: --by user needs the user's own words: ...
 |---|---|
 | `landed` | the agent committed under the card's id, left no half-done files, did not touch the files of the test, and the test passes; if its program ended with an error, the note says so |
 | `reviewed` | the same, and the second run found nothing important; small remarks stand in its report, in `.wrightcrew/run/reviews/` |
-| `failed` | not done; the reason stands beside it. A false claim leaves its commit: take it back with `git revert` |
+| `failed` | not done; the reason stands beside it. A false claim leaves its commit, and no other card starts on top of it: `status` names the ways out |
 | `stopped` | the agent said that the card cannot be met, and changed nothing |
 
 None of this proves that your test asks the right question: an answer written only to please the test passes too. That is why the strong side writes the card and the test. A card without a test still runs, but then only its commit is checked, and `status --all` says `no test named`.
@@ -88,12 +88,14 @@ python "<kit>/wrightcrew/driver.py" run
 
 `--test-files` names what the agent must not change: the test, its helpers and settings.
 
-In a second terminal, `python "<kit>/wrightcrew/driver.py" status --all` shows each card, the `add` line with a new id queues the next, and `python "<kit>/wrightcrew/driver.py" stop` ends the run (`run` names the stop file to delete first). Between two runs the driver waits a minute (`pause_between_lanes_s`). After two failed cards in a row none starts: read their notes, then run `python "<kit>/wrightcrew/driver.py" reset-streak`.
+In a second terminal, `python "<kit>/wrightcrew/driver.py" status --all` shows each card, the `add` line with a new id queues the next, and `python "<kit>/wrightcrew/driver.py" stop` ends the run (`run` names the stop file to delete first). Between two runs the driver waits a minute (`pause_between_lanes_s`). Two failed cards in a row stop the building even if they left no commit: read their notes, then run `python "<kit>/wrightcrew/driver.py" reset-streak`.
 
-A card that stays `landed` with `review findings: <file>`: read that file; a draft of the fix card lies beside it. Write the fix card as in step 3 under a new id. When it is `reviewed`, close the first:
+**One failed card that left a commit, or one review with findings, stops all further building until a person acts**, so ten cards queued for the night can end after the first; `status` says why and what to do.
+
+A card that stays `landed` with `review findings: <file>`: read that file; a draft of the fix card lies beside it. Write the fix card as in step 3 under a new id and add it with `--fixes FIX-1`. When it is `reviewed` and the first card's test still passes, the driver settles the first. Did you check the work yourself, or take it back with `git revert`? Then say so:
 
 ```
-python "<kit>/wrightcrew/driver.py" set-state FIX-1 reviewed
+python "<kit>/wrightcrew/driver.py" settle FIX-1 --why "<what you saw>"
 ```
 
 ## What it gave us, in numbers
@@ -118,10 +120,10 @@ In the kit as code: the driver and its queue file. The rest is only described in
 
 ## Status
 
-v0.6.0 (lessons L-01..L-74), 2026-12-09, plus Unreleased changes. A 2026-12-26 trial drove two Claude models through a home-made bridge: three cards, one small project. `CHANGELOG.md` has every version.
+v0.6.0 (lessons L-01..L-74), 2026-12-09, plus Unreleased changes. A 2026-12-26 trial drove two Claude models through a home-made bridge: three cards, one small project. A 2026-12-27 trial drove one local model (35B) as builder and reviewer through three agent programs (pi, omp, Hermes), one run each with the same two tiny cards. All six results were right: three times the change was built and reviewed, and three times the agent saw that the card contradicted its test and changed no code. omp and Hermes each needed their own `runner` line in the config, and each run needed one manual step after `stop`, a fault fixed since ([WCSTOP-1]). Longer work with a local model from this kit is not shown yet. `CHANGELOG.md` has every version.
 
-- **Tested.** `tests/smoke_test.py`: 95 cases; `tests/test_run_lane.py`: 7 cases; `tests/test_lane_summary.py`: 5 cases; `tests/test_recall.py`: 53 cases; `tests/test_ledger.py`: 78 cases; `tests/test_gate.py`: 98 cases. No model is needed; `tools/release_check.py` checks these numbers. CI covers Windows and Linux, Python 3.9 and 3.13.
-- **Not done yet.** No second project uses it, and the ledger and the gate have not run on a real project's data in this form. Version 1.0 needs four things with evidence, none fully met: the driver has run real models from this kit; the memory part is whole; someone other than the author has followed this page from a fresh clone; the project it came from runs on the kit instead of its own copies.
+- **Tested.** `tests/smoke_test.py`: 153 cases; `tests/test_run_lane.py`: 7 cases; `tests/test_lane_summary.py`: 5 cases; `tests/test_recall.py`: 53 cases; `tests/test_ledger.py`: 78 cases; `tests/test_gate.py`: 98 cases. No model is needed; `tools/release_check.py` checks these numbers. CI covers Windows and Linux, Python 3.9 and 3.13.
+- **Not done yet.** No second project uses it, and the ledger and the gate have not run on a real project's data in this form. Version 1.0 needs four things with evidence, none fully met: the driver has run real models from this kit (so far only the small trials above); the memory part is whole; someone other than the author has followed this page from a fresh clone; the project it came from runs on the kit instead of its own copies.
 - **Limits.** `--maker` and `--checker` are names that you type; the driver only checks that they differ, so keep the agents in a clone or account of their own. The driver starts the test command itself, so code that an agent wrote runs with your rights. An agent that can write to the ledger's inbox can forge your yes (`docs/ledger.md` section 5), and the memory gate stops mistakes, not a process that can write to its folders (`docs/gate.md` section 7).
 
 ## License

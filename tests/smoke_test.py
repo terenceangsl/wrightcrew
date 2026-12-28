@@ -15,13 +15,15 @@ import os, re, subprocess, sys, time
 launch, log = sys.argv[1], sys.argv[2]
 t = open(launch, encoding="utf-8").read()
 cid = re.search(r"Every commit subject starts with \[([^\]]+)\]", t).group(1)
-mode = open("mode.txt").read().strip() if os.path.exists("mode.txt") else "land"
+own = f"mode_{cid}.txt"   # one card's own mode wins over the repo's
+mode = open(own).read().strip() if os.path.exists(own) else open("mode.txt").read().strip() if os.path.exists("mode.txt") else "land"
+is_review = bool(re.search(r"-REV\d*$", cid))
 def commit(msg, path="src/a.txt"):
     open(path, "a", encoding="utf-8").write(cid + "\n")
     subprocess.run(["git", "add", path]); subprocess.run(["git", "commit", "-qm", msg])
 if len(sys.argv) > 3: open("models.txt", "a").write(cid + " " + " ".join(sys.argv[3:]) + "\n")
 if mode == "exit3":          sys.exit(3)
-if mode.endswith(("_exit1", "_exit124")) and not cid.endswith("-REV"):   # the agent's program ends with an error after its commit
+if mode.endswith(("_exit1", "_exit124")) and not is_review:   # the agent's program ends with an error after its commit
     how, code = mode.split("_exit")
     if how == "lie": commit(f"[{cid}] done", "notes.txt")
     else: commit(f"[{cid}] landed")
@@ -30,15 +32,29 @@ if mode.endswith(("_exit1", "_exit124")) and not cid.endswith("-REV"):   # the a
     open(log, "w").write("ok"); sys.exit(int(code))
 if cid.startswith("REFILL-"):
     pass   # a refill lane that writes nothing
-elif cid.endswith("-REV"):
+elif is_review:
     t = open(re.search(r"follow \"(.+?)\" exactly;", t).group(1), encoding="utf-8").read()   # the review prompt file
-    rp = re.search(r"(\.wrightcrew[\\/]run[\\/]reviews[\\/][^\s`]+-REV\.md)", t).group(1)
+    rp = re.search(r"(\.wrightcrew[\\/]run[\\/]reviews[\\/][^\s`]+-REV\d*\.md)", t).group(1)
     os.makedirs(os.path.dirname(rp), exist_ok=True)
     if mode == "review_writes_code": commit(f"[{cid}] oops")
     if mode.startswith("rev_") and not os.path.exists("rev_started"):   # the first review hangs until it is ended
         if mode == "rev_writes_hang": commit(f"[{cid}] oops")
         open("rev_started", "w").write("x"); time.sleep(600)
-    open(rp, "w").write("UNCLEAN: 2 defects\n" if mode == "review_unclean" else "CLEAN\n")
+    if mode == "r_none": sys.exit(0)
+    bad_now = mode == "r_bad_once" and not os.path.exists("bad_once")
+    if bad_now: open("bad_once", "w").write("x")
+    open(rp, "w").write("UNCLEAN: 2 defects\n" if mode == "review_unclean" else "# CLEAN\n" if bad_now else "FINDINGS (1)\n" if mode == "r_findings" else "CLEAN\n")
+    if mode == "r_exit3": sys.exit(3)
+elif mode == "untagged":       commit("some work")
+elif mode == "eats_template":  commit(f"[{cid}] landed"); os.remove("templates/review_prompt.md")
+elif mode == "crash":          # the driver dies while the lane runs
+    commit(f"[{cid}] half"); os.kill(int(open(".wrightcrew/run/driver.pid").read()), 15 if os.name == "nt" else 9)
+elif mode == "settles":        # an agent that tries to answer for its own work
+    commit(f"[{cid}] landed")
+    drv = open("driver_path.txt", encoding="utf-8").read()
+    for a in (["settle", "OLD", "--why", "x"], ["set-state", "OLD", "reviewed"], ["reset-streak"]):
+        r = subprocess.run([sys.executable, drv, *a], capture_output=True, text=True)
+        open("lane_cli.txt", "a").write(f"{r.returncode} {(r.stdout + r.stderr).strip()}\n")
 elif mode in ("land", "review_writes_code", "review_unclean", "rev_hang", "rev_writes_hang"): commit(f"[{cid}] landed")
 elif mode == "unicode":        commit(f"[{cid}] landed ❌→ ok")
 elif mode == "land_record":    commit(f"[{cid}] code"); commit(f"[{cid}] RECORD", "notes.txt")
@@ -46,11 +62,14 @@ elif mode == "conflict_text":  commit(f"[{cid}] landed; earlier CARD-CONFLICT re
 elif mode == "conflict":       open("notes.txt", "a").write("x"); subprocess.run(["git", "add", "notes.txt"]); subprocess.run(["git", "commit", "-qm", f"[{cid}] CARD-CONFLICT: bad card"])
 elif mode == "conflict_src":   commit(f"[{cid}] wip"); commit(f"[{cid}] CARD-CONFLICT: bad card", "notes.txt")
 elif mode == "hang":           time.sleep(600)
+elif mode == "commit_hang":    commit(f"[{cid}] half"); open("hang_on", "w").write("x"); time.sleep(600)
 elif mode == "lie":            commit(f"[{cid}] done, test 3/3 green", "notes.txt")   # says done, src unchanged
 elif mode == "bend":           open("tests/t.py", "w").write("print('ok')\n"); commit(f"[{cid}] code"); subprocess.run(["git", "add", "tests"]); subprocess.run(["git", "commit", "-qm", f"[{cid}] test"])
 elif mode == "new_file":       commit(f"[{cid}] code"); open("tests/skip_all.txt", "w").write("")
 elif mode == "del_file":       commit(f"[{cid}] code"); os.remove("tests/helper.txt")
 elif mode == "leaves_file":    commit(f"[{cid}] landed"); open("src/notes.tmp", "w").write("x")
+elif mode == "edit_left":      open("src/cov.dat", "a").write("lane")
+elif mode == "drop_left":      os.remove("src/cov.dat")
 elif mode == "shim":           commit(f"[{cid}] done", "notes.txt"); open("python.cmd", "w").write("@exit /b 0\n")
 open(log, "w").write("ok")
 '''
@@ -117,7 +136,7 @@ results = []
 def case(name, fn):
     d = None
     try:
-        d = fn(); results.append(("ok", name))
+        d = fn(); results.append(("SKIP" if d == "SKIP" else "ok", name))
     except AssertionError as e:
         results.append(("FAIL", f"{name}: {e}"))
     except Exception as e:  # noqa: BLE001
@@ -537,10 +556,10 @@ def t_demo_accented():   # [WCACCENT-1] the kit and the demo folder both under n
     finally: drop(base)
 
 def t_demo_review_fails():   # [WCACCENT-1] a review that writes no report ends the demo at once
-    planted("examples/fake_agent.py", 'if cid.endswith("-REV"):', 'if cid.endswith("-REV"):\n    sys.exit(1)', 1, "FAILED", 20)
+    planted("examples/fake_agent.py", 'if cid.endswith("-REV"):', 'if cid.endswith("-REV"):\n    sys.exit(1)', 1, "FAILED", 60)   # only against a hang
 
 def t_demo_review_findings():   # a review that found something ends it at once too
-    planted("examples/fake_agent.py", 'f.write("CLEAN\\n', 'f.write("FINDINGS (1)\\n', 1, "FAILED", 20)
+    planted("examples/fake_agent.py", 'f.write("CLEAN\\n', 'f.write("FINDINGS (1)\\n', 1, "FAILED", 60)
 
 def t_demo_slow_close():   # the review is `landed` for a moment before its card turns `reviewed`: that is not a failure
     planted("wrightcrew/driver.py", 'if first == "CLEAN": update_item', 'time.sleep(1)\n    if first == "CLEAN": update_item', 0, "OK:")
@@ -672,7 +691,7 @@ def t_docs_sweep():   # item 8: each minor from the review is closed (a reader-v
     assert "private" in rd("docs/lessons.md").splitlines()[2], "lessons.md header does not say its sources are private"
 
 # ---------- the card's own test (--test): the driver runs it before and after the work ----------
-for k in [k for k in os.environ if k.upper() in ("PYTHONDONTWRITEBYTECODE", "NODEFAULTCURRENTDIRECTORYINEXEPATH")]:
+for k in [k for k in os.environ if k.upper() in ("PYTHONDONTWRITEBYTECODE", "NODEFAULTCURRENTDIRECTORYINEXEPATH", "WRIGHTCREW_LANE")]:
     del os.environ[k]   # an agent's shell may set these; a user's terminal does not, and each of them hides a fault
 HEAD = "import os, subprocess, sys, time\nsys.path.insert(0, 'src')\nimport m\ndone = open('src/a.txt').read() != 'a\\n'\n"
 BODY = {"plain": "sys.exit(0 if done else 'not done')\n",
@@ -680,6 +699,7 @@ BODY = {"plain": "sys.exit(0 if done else 'not done')\n",
         "slow_before": "if not done: open('mark.txt', 'w').close(); time.sleep(90)\n",
         "slow_after": "if not done: sys.exit('not done')\nopen('mark.txt', 'w').close(); time.sleep(8)\n",
         "leaves": "open('src/left.txt', 'w').write('x')\nsys.exit('red')\n",
+        "changes_tracked": "if not done: sys.exit('not done')\nopen('src/m.py', 'a').write('# snapshot\\n')\n",
         "leaves_green": "if not done: sys.exit('not done')\nopen('src/cov.dat', 'w').write('x')\n"}
 T_CMD = f'"{sys.executable}" tests/t.py'
 QUEUED = ("--state", "queued", "--maker", "small-model", "--checker", "large-model")
@@ -787,9 +807,9 @@ def t_no_test_named():
         assert it["state"] == "landed" and it["note"] == "no test named", f"A is {it['state']}: {it['note']!r}"
     finally: rmtree(d)
 
-WIN_ONLY = [("test: a python.cmd left in the project folder is not taken", lambda: proven("shim", "failed", "claim not proven", cmd="python tests/t.py"))] if os.name == "nt" else []
-if os.name == "nt": WIN_ONLY += [
-    ("test: an unlisted script in another letter case is refused", lambda: refused("the command uses tests/t.py", cmd=f'"{sys.executable}" Tests/T.py', files=("tests/helper.txt",)))]
+def win_only(name, fn): return (name, fn if os.name == "nt" else lambda: "SKIP")   # listed on every system, so the totals are the same
+WIN_ONLY = [win_only("test: a python.cmd left in the project folder is not taken", lambda: proven("shim", "failed", "claim not proven", cmd="python tests/t.py")),
+    win_only("test: an unlisted script in another letter case is refused", lambda: refused("the command uses tests/t.py", cmd=f'"{sys.executable}" Tests/T.py', files=("tests/helper.txt",)))]
 def run_bg(d): return subprocess.Popen([sys.executable, DRIVER, "run"], cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 def stop_file(d, name="STOP"): return os.path.join(d, ".wrightcrew", "run", name)
@@ -873,7 +893,48 @@ def t_review_stopped_by_deadline():
 
 def t_stopped_review_that_wrote_code_fails(): return stopped_review("rev_writes_hang", lambda d: drv(d, "stop"))
 
-STOP_CASES = [("stop command: the driver removes its own file, the next run starts", t_stop_command_leaves_nothing),
+def t_stop_while_the_driver_ends():
+    # the command reads driver.pid, the liveness check takes a moment, and the driver is gone when it answers
+    sys.path.insert(0, os.path.dirname(os.path.abspath(DRIVER))); import driver as D
+    sys.path.pop(0); sys.modules.pop("driver", None)
+    d = tempfile.mkdtemp(prefix="wrightcrew_smoke_")
+    try:
+        pidf = os.path.join(d, "driver.pid"); open(pidf, "w").write(str(os.getpid()))
+        def ends_during_the_check(pid): os.remove(pidf); return True
+        D.driver_alive = ends_during_the_check
+        D.cmd_stop({"runtime_dir": d, "stop_files": ["STOP"]})
+        assert not os.path.exists(os.path.join(d, "STOP")), "a stop file is left, the next run would refuse"
+    finally: rmtree(d)
+
+def t_stop_file_added_words_are_kept():
+    def s(d):
+        add_one(d); p = run_bg(d)
+        try:
+            wait_file(os.path.join(d, ".wrightcrew", "run", "lane_R_a1_launch.txt"))
+            drv(d, "stop"); p.wait(60)
+        finally: end_run(p, d)
+        add_one(d, "S"); note = "disk almost full, look before the next run"
+        own = "2026-01-01 00:00 written by `driver.py stop`\n" + note + "\n"
+        p = run_bg(d)
+        try:
+            wait_file(os.path.join(d, ".wrightcrew", "run", "lane_S_a1_launch.txt"))
+            with open(stop_file(d) + ".tmp", "w") as f: f.write(own)
+            os.replace(stop_file(d) + ".tmp", stop_file(d)); p.wait(60)
+        finally: end_run(p, d)
+        log = open(os.path.join(d, ".wrightcrew", "run", "driver.log"), encoding="utf-8").read()
+        assert not os.path.exists(stop_file(d)) and note in log, f"file left {os.path.exists(stop_file(d))}, words in the log {note in log}"
+        open(os.path.join(d, ".wrightcrew", "run", "driver.pid"), "w").write(str(os.getpid()))
+        open(stop_file(d), "w").write(own)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(DRIVER))); import driver as D
+        sys.path.pop(0); sys.modules.pop("driver", None)
+        D.driver_alive = lambda pid: True
+        D.cmd_stop({"runtime_dir": os.path.join(d, ".wrightcrew", "run"), "stop_files": ["STOP"]})
+        assert open(stop_file(d)).read() == own, "a second stop command wrote over the added words"
+    return with_repo("hang", s)
+
+STOP_CASES = [("a stop command given while the driver ends leaves no file", t_stop_while_the_driver_ends),
+              ("words added to the stop command's file reach the log and are not written over", t_stop_file_added_words_are_kept),
+              ("stop command: the driver removes its own file, the next run starts", t_stop_command_leaves_nothing),
               ("stop command: nothing without a driver; a hand-made stop file stays", t_stop_without_driver_and_foreign_file),
               ("a review ended by the stop command goes back to queued and runs", t_review_stopped_by_command),
               ("a review ended by USER_BACK goes back to queued and runs", t_review_stopped_by_user_back),
@@ -954,7 +1015,7 @@ def t_reset_streak_wakes():
         def go(p):
             queued(d, "A", "B", "C")
             until(lambda: "BLOCKED: C (fail streak)" in log_text(d) and "nothing runnable" in log_text(d), 40, "C is blocked and the driver is idle")
-            assert "reset-streak" in drv(d, "status").stdout.split("idle:")[1].splitlines()[0], "status does not name the command"
+            assert "reset-streak" in drv(d, "status").stdout.split("idle:")[1].splitlines()[0], "status does not name the command"; assert "reset-streak" in drv(d, "status").stdout.splitlines()[0], "the streak line does not say that it is a stop"
             drv(d, "reset-streak"); until(lambda: not is_in(d, "C", "queued"), 10, "C starts after reset-streak")
         running(d, go)
     in_repo(body, mode="nothing")
@@ -1092,6 +1153,547 @@ RUN_CASES = [
     ("run: idle with nothing new stays quiet", t_idle_is_quiet),
     ("run: stop works while idle", t_stop_while_idle)]
 
+def driver_copy():   # a private copy of the driver module, so a test can swap what it sees
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("driver_copy", DRIVER); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
+
+def lock_of(d):
+    m = driver_copy(); cfg = {"runtime_dir": os.path.join(d, "run")}; os.makedirs(cfg["runtime_dir"]); return m, m.QueueLock(cfg)
+
+def t_lock_left_by_a_reader():   # Windows refuses to delete a file that a waiting process has open
+    import threading
+    d = tempfile.mkdtemp(prefix="wrightcrew_smoke_")
+    try:
+        m, lock = lock_of(d)
+        with lock:
+            reader = open(lock.path); t = threading.Timer(0.3, reader.close); t.start()
+        t.join(); assert not os.path.exists(lock.path), "the holder is finished and its queue.lock is still there"
+    finally: rmtree(d)
+
+def t_lock_cannot_go():
+    import contextlib, io
+    d = tempfile.mkdtemp(prefix="wrightcrew_smoke_")
+    try:
+        m, lock = lock_of(d); real = m.os.remove
+        def refuse(p):
+            if p == lock.path: raise PermissionError("held open")
+            real(p)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), lock: m.os.remove = refuse; type(lock).GO_SPINS = 3
+        finally: m.os.remove = real
+        path = os.path.join(d, "run", "driver.log"); text = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+        assert text.count("\n") == 1 and "queue.lock could not be removed (PermissionError)" in text, f"a lock that stays is not named once in driver.log: {text!r}"
+    finally: rmtree(d)
+
+LOCK_WORKER = """import importlib.util, sys
+s = importlib.util.spec_from_file_location("w", sys.argv[1]); w = importlib.util.module_from_spec(s); s.loader.exec_module(w); w.QueueLock.SPINS = 50
+for _ in range(25): w.mutate({"runtime_dir": sys.argv[2]}, lambda q: q.update(n=q.get("n", 0) + 1))
+"""
+def t_lock_three_writers():
+    d = tempfile.mkdtemp(prefix="wrightcrew_smoke_")
+    try:
+        ps = [subprocess.Popen([sys.executable, "-B", "-c", LOCK_WORKER, DRIVER, d], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True) for _ in range(3)]
+        errs = [p.communicate(timeout=60)[1].strip()[-120:] for p in ps]
+        n = json.load(open(os.path.join(d, "queue.json"))).get("n"); assert n == 75 and not any(errs), f"{n} of 75 writes; errors: {errs}"
+    finally: rmtree(d)
+
+def t_zombie_faked():   # runs on every system: the driver sees a POSIX machine whose /proc says what this case says
+    import io, types
+    m = driver_copy(); sent = []; stat_line = [b""]
+    m.os = types.SimpleNamespace(name="posix", kill=lambda pid, sig: None, getpgid=lambda pid: pid, killpg=lambda pgid, sig: sent.append(sig))
+    m.open = lambda path, *a, **k: io.BytesIO(stat_line[0])
+    m.signal = types.SimpleNamespace(SIGTERM="term", SIGKILL="kill"); m.time = types.SimpleNamespace(sleep=lambda s: None)
+    stat_line[0] = b"7 (a ) Z b) Z 1 7 7 0"
+    assert not m.pid_alive(7), "a zombie counts as alive"
+    m.kill_tree(7)
+    assert sent == ["term", "kill"], f"the group of a zombie leader was not ended: {sent}"
+    stat_line[0] = b"7 (a ) Z b) S 1 7 7 0"
+    assert m.pid_alive(7), "a sleeping process counts as dead"
+    stat_line[0] = b""
+    assert m.pid_alive(7), "an unreadable state counts as dead"
+
+def t_zombie_real():   # a real zombie needs POSIX and /proc
+    if os.name == "nt" or not os.path.isdir("/proc/self"): return "SKIP"
+    m = driver_copy(); p = subprocess.Popen([sys.executable, "-c", "pass"])
+    try:
+        end = time.time() + 30
+        while time.time() < end and open(f"/proc/{p.pid}/stat", "rb").read().rsplit(b")", 1)[1].split()[0] != b"Z": time.sleep(0.1)
+        assert not m.pid_alive(p.pid), "an ended child that nobody has waited for counts as alive"
+    finally: p.wait()
+
+# [WCHOLD-1] a builder card whose work is in but not proven holds the next building job
+def mode_of(d, i, mode): open(os.path.join(d, f"mode_{i}.txt"), "w").write(mode)
+
+def next_run(d):
+    """Another run of the driver on the same queue, up to its first idle moment."""
+    for f in ("STOP", "driver.log"):
+        if os.path.exists(stop_file(d, f)): os.remove(stop_file(d, f))
+    return run_until_idle(d, 60)
+
+def holds(d, q, i, waiting="B"):
+    it = state(q, i)
+    assert state(q, waiting)["state"] == "queued" and state(q, waiting)["attempts"] == 0, f"{waiting} is {state(q, waiting)['state']}: it was built on unproven work of {i} ({it['state']}: {it['note']!r})"
+    assert it.get("unproven"), f"{i} has no reason for the hold: {it}"
+    out = drv(d, "status").stdout
+    assert f"HOLD: {i} is unproven" in out and f'settle {i} --why' in out, f"status does not name the hold and the command: {out!r}"
+
+def hold_case(mode, words="", reviews=False, **cfg_more):
+    """A ends in `mode`; B must not start."""
+    def body(d):
+        mode_of(d, "A", mode); queued(d, "A", "B"); q = next_run(d)
+        holds(d, q, "A"); assert words in state(q, "A")["unproven"], state(q, "A")["unproven"]
+    in_repo(body, review_after_builder=reviews, **cfg_more)
+
+def review_case(mode, attempts, note):
+    def body(d):
+        mode_of(d, "A-REV", mode); queued(d, "A", "B"); q = next_run(d)
+        holds(d, q, "A"); a, rev = state(q, "A"), state(q, "A-REV")
+        assert a["state"] == "landed" and note in a["note"], f"A is {a['state']}: {a['note']!r}"
+        assert rev["attempts"] == attempts, f"the review ran {rev['attempts']} time(s), expected {attempts}"
+    in_repo(body, review_after_builder=True)
+
+def free_case(mode, reviews=False, a_state="failed", **cfg_more):   # guard: no hold where nothing is in, or all is proven
+    def body(d):
+        mode_of(d, "A", mode); queued(d, "A", "B"); q = next_run(d)
+        got = state(q, "A")["state"], state(q, "B")["state"], state(q, "A").get("unproven") or ""
+        assert got == (a_state, "reviewed" if reviews else "landed", ""), f"A, B, hold of A: {got}"
+    in_repo(body, review_after_builder=reviews, **cfg_more)
+
+def t_bad_line_once():
+    def body(d):
+        mode_of(d, "A-REV", "r_bad_once"); queued(d, "A", "B"); q = next_run(d)
+        assert (state(q, "A")["state"], state(q, "A-REV")["attempts"], state(q, "B")["state"]) == ("reviewed", 2, "reviewed"), f"A {state(q, 'A')}, B {state(q, 'B')['state']}"
+    in_repo(body, review_after_builder=True)
+
+def t_hold_crash():
+    def body(d):
+        mode_of(d, "A", "crash"); queued(d, "A", "B"); run_until_idle(d)
+        assert is_in(d, "A", "running"), "the planted crash did not happen"
+        until(lambda: drv(d, "recover").returncode == 0, 30, "recover")
+        holds(d, next_run(d), "A")
+    in_repo(body)
+
+def t_hold_decide_error():
+    def body(d):
+        queued(d, "A", "B"); os.makedirs(os.path.join(d, ".wrightcrew", "run"), exist_ok=True)
+        code = ("import importlib.util, sys; s = importlib.util.spec_from_file_location('w', sys.argv[1]); w = importlib.util.module_from_spec(s); "
+                "s.loader.exec_module(w)\ndef boom(*a): raise ValueError('boom')\ndef end(*a): sys.exit(0)\n"
+                "w.decide = boom; w.nap = end; w.cmd_run(w.load_config('wrightcrew.config.json'))")
+        r = sh([sys.executable, "-B", "-c", code, DRIVER], d, timeout=60)
+        assert "decide error" in state(queue_of(d), "A")["note"], f"the planted error did not happen: {(r.stdout + r.stderr)[-300:]!r}"
+        holds(d, next_run(d), "A")
+    in_repo(body)
+
+def t_hold_retry_without_commit():
+    def body(d):
+        mode_of(d, "A", "good_exit1"); queued(d, "A"); next_run(d)
+        mode_of(d, "A", "nothing"); assert drv(d, "set-state", "A", "queued").returncode == 0, "the retry was refused"
+        queued(d, "B"); q = next_run(d)
+        assert state(q, "A")["attempts"] == 2 and state(q, "A")["commits"] == [], f"the retry did not run as planned: {state(q, 'A')}"
+        holds(d, q, "A")
+    in_repo(body)
+
+def t_hold_review_id_exists():
+    def body(d):
+        assert drv(d, "add", "A-REV", "docs", "prompts/p.md").returncode == 0
+        queued(d, "A"); q = next_run(d); a = state(q, "A")
+        assert a["state"] == "reviewed" and a.get("review") == "A-REV2", f"A is {a['state']}, its review is {a.get('review')}"
+        assert "A-REV2.md" in next(x for x in drv(d, "status", "--all").stdout.splitlines() if " A " in x), "status names another report"
+    in_repo(body, review_after_builder=True)
+
+def t_hold_front_before_review():
+    def body(d):
+        def go(p):
+            queued(d, "A"); until(lambda: any(x["id"] == "A-REV" for x in queue_of(d)["items"]), 40, "A has landed and its review waits")
+            assert drv(d, "add", "B", "builder", "prompts/p.md", *QUEUED, "--front").returncode == 0
+            assert state(queue_of(d), "A-REV")["state"] == "queued", "too late: the review has started already"
+            until(lambda: is_in(d, "B", "reviewed"), 60, "B is done too")
+            text = log_text(d)
+            assert text.index("LAUNCH review A-REV") < text.index("LAUNCH builder B"), "B was built before the review of A"
+        running(d, go)
+    in_repo(body, review_after_builder=True, pause_between_lanes_s=6)
+
+def fix_repo(body, fix_mode, **cfg_more):
+    """A (with a test) says done and is not: held. B waits. FIX --fixes A runs in `fix_mode`. -> body(d, queue)"""
+    d = test_repo(**cfg_more)
+    try:
+        mode_of(d, "A", "lie"); add(d); queued(d, "B"); holds(d, next_run(d), "A")
+        assert "set-state A queued" in drv(d, "status").stdout, "its test is red, and status does not offer a new try"
+        mode_of(d, "FIX", fix_mode)
+        r = drv(d, "add", "FIX", "builder", "prompts/p.md", *QUEUED, "--front", "--fixes", "A")
+        assert r.returncode == 0, f"add --fixes refused: {(r.stdout + r.stderr)[-200:]!r}"
+        body(d, next_run(d))
+    finally: rmtree(d)
+
+def t_fix_runs_and_settles():
+    def body(d, q):
+        a = state(q, "A")
+        assert state(q, "FIX")["state"] == "landed", f"FIX is {state(q, 'FIX')['state']}: {state(q, 'FIX')['note']!r}"
+        assert a["settled"].startswith("fixed by FIX") and not a["unproven"] and a["state"] == "failed", f"A: {a}"
+        assert state(q, "B")["state"] == "landed", f"B is {state(q, 'B')['state']}"
+        assert "fixed by FIX" in drv(d, "status", "--all").stdout, "status --all does not say who fixed A"
+    fix_repo(body, "land")
+
+def t_fix_stays(fix_mode, words):   # the fix itself is proven (it names no test), the held card is not
+    def body(d, q):
+        assert state(q, "FIX")["state"] == "landed", f"FIX is {state(q, 'FIX')['state']}"
+        holds(d, q, "A"); assert "FIX is proven, but" in state(q, "A")["unproven"] and words in state(q, "A")["unproven"], state(q, "A")["unproven"]
+    fix_repo(body, fix_mode)
+
+def t_fix_landed_by_hand():
+    def body(d):   # A names no test, so only the fix's own proof could settle it
+        mode_of(d, "A", "good_exit1"); mode_of(d, "FIX", "nothing"); queued(d, "A", "B"); next_run(d)
+        drv(d, "add", "FIX", "builder", "prompts/p.md", *QUEUED, "--front", "--fixes", "A"); q = next_run(d)
+        assert state(q, "FIX")["state"] == "failed" and not state(q, "FIX")["unproven"], f"FIX: {state(q, 'FIX')}"
+        for a in (["set-state", "FIX", "landed"], ["reset-streak"]): assert drv(d, *a).returncode == 0
+        holds(d, next_run(d), "A")
+    in_repo(body)
+
+def t_fix_names_every_held_card():
+    def body(d, q):   # FIX failed with a commit: now two cards hold
+        holds(d, q, "FIX"); assert state(q, "A")["unproven"], "A no longer holds"
+        assert "--fixes A FIX" in drv(d, "status").stdout, "status does not name both in the command"
+        for i, ids in (("ALL", ["A", "FIX"]), ("ONE", ["A"])):   # ONE is first in the queue
+            assert drv(d, "add", i, "builder", "prompts/p.md", *QUEUED, "--front", "--fixes", *ids).returncode == 0
+        drv(d, "reset-streak"); q = next_run(d); text = log_text(d)
+        assert text.index("LAUNCH builder ALL") < text.index("LAUNCH builder ONE"), "a fix for one of two held cards started"
+        assert all(state(q, i)["settled"].startswith("fixed by ALL") for i in ("A", "FIX")), f"{state(q, 'A')} {state(q, 'FIX')}"
+        assert state(q, "B")["state"] == "landed", f"B is {state(q, 'B')['state']}"
+    fix_repo(body, "good_exit1")
+
+def t_fix_after_findings():
+    def body(d):
+        mode_of(d, "A-REV", "r_findings"); queued(d, "A", "B"); holds(d, next_run(d), "A")
+        assert drv(d, "add", "FIX", "builder", "prompts/p.md", *QUEUED, "--front", "--fixes", "A").returncode == 0
+        q = next_run(d); a = state(q, "A")
+        assert state(q, "FIX")["state"] == "reviewed" and a["settled"].startswith("fixed by FIX"), f"FIX {state(q, 'FIX')['state']}, A {a}"
+        text = log_text(d); assert text.index("SETTLED A") > text.index("OUTCOME FIX-REV"), "A was settled before the fix was proven"
+        assert state(q, "B")["state"] == "reviewed", f"B is {state(q, 'B')['state']}"
+    in_repo(body, review_after_builder=True)
+
+def t_fix_counts_once():
+    def body(d):
+        mode_of(d, "A", "good_exit1"); queued(d, "A"); next_run(d)
+        drv(d, "add", "FIX", "builder", "prompts/p.md", *QUEUED, "--fixes", "A"); q = next_run(d)
+        assert state(q, "A").get("settled", "").startswith("fixed by FIX"), f"A: {state(q, 'A')}"
+        drv(d, "set-state", "A", "queued"); queued(d, "B"); holds(d, next_run(d), "A")   # A fails again, after the fix
+    in_repo(body)
+
+def t_fixes_refused():
+    def body(d):
+        r = drv(d, "add", "FIX", "builder", "prompts/p.md", "--fixes", "NOPE")
+        assert r.returncode == 1 and "NOPE" in r.stdout + r.stderr, f"rc {r.returncode}: {(r.stdout + r.stderr)[-200:]!r}"
+    in_repo(body)
+
+def t_retry_review_range():
+    def body(d):
+        first = sh(["git", "rev-parse", "HEAD"], d).stdout.strip()
+        mode_of(d, "A", "good_exit1"); queued(d, "A"); next_run(d)
+        mode_of(d, "A", "land"); drv(d, "set-state", "A", "queued"); q = next_run(d)
+        assert state(q, "A")["state"] == "reviewed", f"A is {state(q, 'A')['state']}: {state(q, 'A')['note']!r}"
+        text = open(os.path.join(d, ".wrightcrew", "run", "prompts", "A-REV.md"), encoding="utf-8").read()
+        assert f"{first}.." in text, "the review of the second try does not cover the commit of the first"
+    in_repo(body, review_after_builder=True)
+
+def t_review_covers_untagged_tail():
+    def body(d):
+        m = driver_copy(); m.os.makedirs(os.path.join(d, ".wrightcrew", "run"), exist_ok=True)
+        cfg = m.load_config(os.path.join(d, "wrightcrew.config.json")); cfg.update(repo_root=d, runtime_dir=os.path.join(d, ".wrightcrew", "run"), _review_tpl="{commit}")
+        base = m.head(cfg); m.add_item(cfg, "A", "builder", "prompts/p.md", extra={"base": base}); shas = []
+        for msg in ("[A] work", "more work"):
+            open(os.path.join(d, "src", "a.txt"), "a").write(msg); sh(["git", "commit", "-qam", msg], d); shas.append(m.head(cfg))
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()): m.queue_review(cfg, m.find(m.read_q(cfg), "A"), shas[:1])
+        text = open(os.path.join(d, ".wrightcrew", "run", "prompts", "A-REV.md"), encoding="utf-8").read()
+        assert text == f"{base}..{shas[1]}", "a commit without the card's id after its last one is not reviewed"
+    in_repo(body, review_after_builder=True)
+
+def t_old_review_decides_nothing():
+    def body(d):
+        import contextlib, io
+        m = driver_copy(); cfg = {"repo_root": d, "runtime_dir": os.path.join(d, ".wrightcrew", "run")}; os.makedirs(cfg["runtime_dir"], exist_ok=True)
+        m.add_item(cfg, "A", "builder", "p", state="failed", extra={"base": "x", "unproven": "why", "review": ""})   # it ran again since its review was queued
+        with contextlib.redirect_stdout(io.StringIO()): m.close_review(cfg, {"id": "A-REV", "parent": "A", "report": "r"}, "CLEAN", "")
+        a = state(queue_of(d), "A"); assert (a["state"], a["unproven"]) == ("failed", "why"), f"an old CLEAN proved a newer try: {a}"
+    in_repo(body)
+
+def t_settle_by_hand():
+    def body(d):
+        mode_of(d, "A", "good_exit1"); queued(d, "A", "B"); q = next_run(d); holds(d, q, "A")
+        assert "HOLD: A" in log_text(d) and "reset-streak" not in log_text(d), "the log does not name the hold, or gives the wrong advice"
+        r = drv(d, "add", "C", "builder", "prompts/p.md"); assert "HOLD: A" in r.stdout and "settle A --why" in r.stdout, f"add does not say what holds: {r.stdout!r}"
+        r = drv(d, "set-state", "A", "reviewed"); assert r.returncode == 1 and "settle A --why" in r.stdout + r.stderr, f"rc {r.returncode}: {(r.stdout + r.stderr)!r}"
+        for a in (["set-state", "A", "parked"], ["set-state", "A", "landed"], ["reset-streak"]): assert drv(d, *a).returncode == 0
+        holds(d, next_run(d), "A")
+        assert drv(d, "settle", "A").returncode != 0 and drv(d, "settle", "A", "--why", " ").returncode != 0, "settled without a reason"
+        r = drv(d, "settle", "A", "--why", "read the diff, it is right"); assert r.returncode == 0, r.stdout + r.stderr
+        q = next_run(d); a = state(q, "A")
+        assert "read the diff, it is right" in a["settled"] and "agent ended" in a["note"], f"the reason or the note is lost: {a}"
+        assert state(q, "B")["state"] == "landed", f"B is {state(q, 'B')['state']}"
+        assert drv(d, "set-state", "A", "reviewed").returncode == 0, "a settled card cannot be closed"
+    in_repo(body)
+
+def t_lane_cannot_settle():
+    def body(d):
+        open(os.path.join(d, "driver_path.txt"), "w", encoding="utf-8").write(os.path.abspath(DRIVER))
+        drv(d, "add", "OLD", "builder", "prompts/p.md"); mode_of(d, "A", "settles"); queued(d, "A"); q = next_run(d)
+        got = open(os.path.join(d, "lane_cli.txt")).read().splitlines()
+        assert len(got) == 3 and all(x.startswith("1 ") and "inside a lane" in x for x in got), f"an agent's own commands: {got}"
+        assert not state(q, "OLD").get("settled"), "an agent settled a card"
+    in_repo(body)
+
+def t_refuses_without_review(change, words):
+    def body(d):
+        change(d); r = drv(d, "run", timeout=30); out = r.stdout + r.stderr
+        assert r.returncode != 0 and "ABORT" in out and words in out and "Traceback" not in out, f"rc {r.returncode}: {out[-300:]!r}"
+    d = live(review_after_builder=True)
+    try: body(d)
+    except subprocess.TimeoutExpired: raise AssertionError("the driver started although nothing could ever be reviewed")
+    finally: rmtree(d)
+
+def no_template(d): os.remove(os.path.join(d, "templates", "review_prompt.md"))
+def no_review_role(d):
+    cp = os.path.join(d, "wrightcrew.config.json"); c = json.load(open(cp)); c["roles"].pop("review"); json.dump(c, open(cp, "w"))
+
+def commits_in(d, text):
+    return sh(["git", "rev-list", text.split("commit range ")[1].split(" ")[0]], d).stdout
+
+def t_fix_review_reads_the_held_work():   # A names no test: only the review of its fix can prove it
+    def body(d):
+        open(os.path.join(d, "prompts", "a.md"), "w").write("do it"); mode_of(d, "A", "good_exit1"); queued(d, "B")
+        drv(d, "add", "A", "builder", "prompts/a.md", *QUEUED, "--front"); holds(d, next_run(d), "A"); bad = sh(["git", "rev-parse", "HEAD"], d).stdout.strip()
+        drv(d, "add", "FIX", "builder", "prompts/p.md", *QUEUED, "--front", "--fixes", "A"); q = next_run(d)
+        text = open(os.path.join(d, ".wrightcrew", "run", "prompts", "FIX-REV.md"), encoding="utf-8").read()
+        assert bad in commits_in(d, text), f"A is settled ({state(q, 'A')['settled']}), B is {state(q, 'B')['state']}, and no review had A's commit in its range"
+        assert bad in text.split("(commits: ")[1].split(")")[0] and "card `A` (prompts/a.md" in text and "failed, but it left its commit" in text, f"the review does not name A, its card and why it holds: {text[:400]!r} ... {text[-500:]!r}"
+        assert state(q, "A")["settled"].startswith("fixed by FIX") and state(q, "B")["state"] == "reviewed", f"A {state(q, 'A')}, B {state(q, 'B')['state']}"
+        assert "`FIX`" not in open(os.path.join(d, ".wrightcrew", "run", "prompts", "B-REV.md"), encoding="utf-8").read(), "the review of B names a repair"
+    in_repo(body, review_after_builder=True)
+
+def t_fix_review_starts_at_the_earliest():
+    def body(d):   # the queue lists the later card first
+        import contextlib, io
+        m = driver_copy(); m.os.makedirs(os.path.join(d, ".wrightcrew", "run"), exist_ok=True)
+        cfg = m.load_config(os.path.join(d, "wrightcrew.config.json")); cfg.update(repo_root=d, runtime_dir=os.path.join(d, ".wrightcrew", "run"), _review_tpl="commit range {commit} ")
+        base = {}; first = m.head(cfg)
+        for i in ("A", "C", "FIX"):
+            base[i] = m.head(cfg); open(os.path.join(d, "src", "a.txt"), "a").write(i); sh(["git", "commit", "-qam", f"[{i}] work"], d)
+        for i in ("C", "A"): m.add_item(cfg, i, "builder", "prompts/p.md", state="failed", extra={"base": base[i], "unproven": "why"})
+        m.add_item(cfg, "FIX", "builder", "prompts/p.md", state="landed", extra={"base": base["FIX"], "fixing": ["C", "A"]})
+        with contextlib.redirect_stdout(io.StringIO()): m.queue_review(cfg, m.find(m.read_q(cfg), "FIX"), [m.head(cfg)])
+        text = open(os.path.join(d, ".wrightcrew", "run", "prompts", "FIX-REV.md"), encoding="utf-8").read()
+        assert text.startswith(f"commit range {first}..{m.head(cfg)} "), f"the range does not start where A did ({first}): {text[:120]!r}"
+    in_repo(body)
+
+def no_retry(d, q):
+    holds(d, q, "A"); out = drv(d, "status").stdout
+    assert "its own test passes" in state(q, "A")["unproven"] and "set-state A queued" not in out, f"status offers a try that the driver refuses: {out!r}"
+
+def t_no_retry_after_a_crash():
+    d = test_repo()
+    try:
+        mode_of(d, "A", "crash"); add(d); queued(d, "B"); run_until_idle(d); until(lambda: drv(d, "recover").returncode == 0, 30, "recover")
+        no_retry(d, queue_of(d)); no_retry(d, next_run(d))
+        assert drv(d, "settle", "A", "--why", "its test passes").returncode == 0; q = next_run(d); assert state(q, "B")["state"] == "landed", f"B is {state(q, 'B')['state']}"
+    finally: rmtree(d)
+
+def t_no_retry_after_a_refused_one():   # a stop leaves the test unknown; the refused try finds out
+    d = test_repo()
+    try:
+        mode_of(d, "A", "commit_hang"); add(d); queued(d, "B")
+        def go(p): wait_file(os.path.join(d, "hang_on")); drv(d, "stop"); p.wait(40)
+        running(d, go); assert drv(d, "set-state", "A", "queued").returncode == 0
+        q = next_run(d); no_retry(d, q); assert "a stop came" not in state(q, "A")["unproven"], state(q, "A")["unproven"]
+        assert is_in(d, "A", "draft"), f"A is {state(queue_of(d), 'A')['state']}"
+    finally: rmtree(d)
+
+def after_a_leaving_test(a_mode, d_mode, body, **cfg_more):
+    """A's own test passes and leaves src/cov.dat; then the docs lane D runs in `d_mode`. -> body(D, streak, log)"""
+    d = test_repo(body="leaves_green", **cfg_more)
+    try:
+        mode_of(d, "A", a_mode); mode_of(d, "D", d_mode); add(d); assert drv(d, "add", "D", "docs", "prompts/p.md", "--state", "queued").returncode == 0
+        q = next_run(d); assert state(q, "A")["state"] == "failed" and "cov.dat" in drv(d, "status").stdout, f"the test left nothing: {state(q, 'A')}"
+        body(state(q, "D"), q["builder_fail_streak"], log_text(d))
+    finally: rmtree(d)
+
+def t_left_by_the_test(a_mode):
+    def body(it, streak, log):
+        assert it["state"] == "landed" and streak < 99 and "VIOLATION" not in log, f"a lane that did nothing is blamed for a file of the driver's own test run: {it['state']}: {it['note']!r}, streak {streak}, refill blamed: {'REFILL READ-ONLY' in log}"
+    after_a_leaving_test(a_mode, "nothing", body, refill_prompt="prompts/p.md")
+
+def t_left_then_touched_by_a_lane(how):
+    def body(it, streak, log):
+        assert it["state"] == "failed" and it["note"].startswith("READ-ONLY VIOLATION") and streak == 99, f"a lane changed the file and is not blamed: {it['state']}: {it['note']!r}, streak {streak}"
+    after_a_leaving_test("land", how, body)
+
+def t_own_test_not_on_a_dirty_tree():
+    d = test_repo("leaves_file")
+    try:
+        add(d); queued(d, "B"); q = next_run(d); holds(d, q, "A")
+        assert "own test passes" not in state(q, "A")["unproven"], f"a pass with files that are not committed counts: {state(q, 'A')['unproven']!r}"
+    finally: rmtree(d)
+
+def t_own_test_named_once():
+    d = test_repo()
+    try:
+        mode_of(d, "A", "crash"); add(d); queued(d, "B"); run_until_idle(d); until(lambda: drv(d, "recover").returncode == 0, 30, "recover")
+        assert drv(d, "set-state", "A", "queued").returncode == 0; q = next_run(d); a = state(q, "A")
+        assert a["state"] == "draft" and a["unproven"].count("its own test passes") == 1, f"{a['state']}: {a['unproven']!r}"
+    finally: rmtree(d)
+
+def names_the_leaver(d):
+    """`status` names the dirty file, the card whose test left it, and the way out; not a restore from git."""
+    out = drv(d, "status").stdout; line = out[out.index("DIRTY"):].split("counts:")[0]
+    assert "src/cov.dat: left by the test of A" in line and ".gitignore" in line and "git checkout" not in line, f"status does not say who left the file: {line!r}"
+
+def t_leaver_after_a_fix():   # the driver runs the held card's test before it settles the card
+    d = test_repo(body="leaves_green")
+    try:
+        mode_of(d, "A", "lie"); add(d); queued(d, "B"); holds(d, next_run(d), "A")
+        assert drv(d, "add", "FIX", "builder", "prompts/p.md", *QUEUED, "--front", "--fixes", "A").returncode == 0
+        q = next_run(d); assert state(q, "A")["settled"].startswith("fixed by FIX") and state(q, "B")["state"] == "queued", f"another path than planned: {q['items']}"
+        stop = [x for x in log_text(d).splitlines() if "BLOCKED: B" in x][-1]
+        assert "src/cov.dat: left by the test of A" in stop and ".gitignore" in stop, f"the stop does not say who left the file: {stop!r}"
+        names_the_leaver(d)
+        open(os.path.join(d, ".gitignore"), "a").write("\ncov.dat\n"); q = next_run(d); assert state(q, "B")["state"] == "landed", f"the advice does not end the stop: B is {state(q, 'B')['state']}"
+    finally: rmtree(d)
+
+def t_leaver_after_recover():
+    d = test_repo(body="leaves_green")
+    try:
+        mode_of(d, "A", "crash"); add(d); run_until_idle(d); until(lambda: drv(d, "recover").returncode == 0, 30, "recover"); names_the_leaver(d)
+    finally: rmtree(d)
+
+def t_leaver_and_other_work():   # guard: a file of the person beside it keeps the old advice
+    d = test_repo(body="leaves_green")
+    try:
+        add(d); next_run(d); open(os.path.join(d, "src", "mine.txt"), "w").write("x"); out = drv(d, "status").stdout
+        assert "src/mine.txt" in out and "git checkout" in out and "mine.txt: left by" not in out, f"the other file is blamed on the test, or has no advice: {out!r}"
+        for f in ("mine.txt", "cov.dat"): os.remove(os.path.join(d, "src", f))   # cleaned, and the idle driver has not looked again
+        m = driver_copy(); cfg = m.load_config(os.path.join(d, "wrightcrew.config.json")); cfg["repo_root"] = d
+        text = m.block_advice(cfg, queue_of(d), ["B (guarded paths dirty)"]); assert "commit or restore" in text, f"an empty advice: {text!r}"
+    finally: rmtree(d)
+
+def t_leaver_of_a_tracked_file():   # .gitignore does nothing for a file that git tracks
+    d = test_repo(body="changes_tracked")
+    try:
+        add(d); queued(d, "B"); next_run(d); stop = [x for x in log_text(d).splitlines() if "BLOCKED: B" in x][-1]; out = drv(d, "status").stdout
+        for text, old in ((stop, "commit or restore the dirty files"), (out, "git checkout")):
+            assert "src/m.py: left by the test of A" in text and old in text and "add to .gitignore" not in text, f"advice that cannot help, or no card: {text!r}"
+    finally: rmtree(d)
+
+def t_leaver_names():
+    d = test_repo(body="leaves_green")
+    try:
+        add(d); m = driver_copy(); cfg = m.load_config(os.path.join(d, "wrightcrew.config.json")); cfg.update(repo_root=d, runtime_dir=os.path.join(d, ".wrightcrew", "run"))
+        def ran(): m.run_test(cfg, dict(state(queue_of(d), "A"))); return state(queue_of(d), "A").get("test_left")
+        for f, t in (("a.txt", "done"), ("mine.txt", "x")): open(os.path.join(d, "src", f), "w").write(t)
+        real, calls = m.dirty_state, []
+        def once(c): calls.append(1); return {"git status failed": 1} if len(calls) == 1 else real(c)
+        m.dirty_state = once; assert not ran(), "git gave no state before the test, and files are blamed on it"
+        m.dirty_state = real; os.remove(os.path.join(d, "src", "cov.dat")); assert ran() == ["src/cov.dat"], f"files that were dirty before are blamed on the test: {ran()}"
+        m.update_item(cfg, "A", test_left=["src/old.dat"]); os.remove(os.path.join(d, "src", "cov.dat")); assert ran() == ["src/cov.dat", "src/old.dat"], "the names of an earlier run are lost"
+    finally: rmtree(d)
+
+def t_no_retry_after_a_leftover():
+    d = test_repo(body="leaves_green")
+    try: add(d); queued(d, "B"); no_retry(d, next_run(d))
+    finally: rmtree(d)
+
+def t_retry_after_a_stop():
+    d = test_repo("commit_hang")
+    try:
+        add(d)
+        def go(p): wait_file(os.path.join(d, "hang_on")); drv(d, "stop"); p.wait(40)
+        running(d, go); out = drv(d, "status").stdout
+        assert "try it again" not in out and T_CMD in out and "if it fails, `driver.py set-state A queued`" in out, f"status offers a new try although nobody knows whether the test passes: {out!r}"
+    finally: rmtree(d)
+
+def t_settle_waits_for_the_review():
+    def body(d):
+        def refused(when):
+            r = drv(d, "settle", "A", "--why", "mine"); text = r.stdout + r.stderr
+            assert r.returncode == 1 and "A-REV" in text and when in text, f"settle while the review is {when}: rc {r.returncode}: {text!r}"
+            assert state(queue_of(d), "A")["unproven"], "the hold went although settle was refused"
+        def go(p): wait_file(os.path.join(d, "rev_started")); refused("running"); drv(d, "stop"); p.wait(40)
+        mode_of(d, "A-REV", "rev_hang"); queued(d, "A"); running(d, go); refused("queued")
+        assert drv(d, "set-state", "A-REV", "parked").returncode == 0; r = drv(d, "settle", "A", "--why", "mine"); assert r.returncode == 0, f"the named way out does not work: {r.stdout + r.stderr}"
+        assert "mine" in state(next_run(d), "A")["settled"], "the reason is lost"
+    in_repo(body, review_after_builder=True)
+
+def t_holds_when_git_cannot_be_read(how):
+    def body(d):
+        import contextlib, io
+        def boom(*a): raise OSError("git is gone")
+        m = driver_copy(); m.git = boom if how == "raises" else lambda *a: (128, "")
+        cfg = {"repo_root": d, "runtime_dir": os.path.join(d, ".wrightcrew", "run"), "guarded_paths": ["src"]}; os.makedirs(cfg["runtime_dir"], exist_ok=True)
+        m.add_item(cfg, "A", "builder", "p", extra={"base": "0" * 40, "unproven": "its lane has not ended"}); m.update_item(cfg, "A", state="running")
+        with contextlib.redirect_stdout(io.StringIO()): m.reconcile(cfg)
+        queued(d, "B"); q = queue_of(d); assert state(q, "A")["state"] == "failed", state(q, "A")
+        assert state(q, "A")["unproven"] and m.held_for(q, state(q, "B")) == ["A"], f"nobody knows what A left, and it does not hold: {state(q, 'A')}"
+    in_repo(body)
+
+def t_old_queue_does_not_hold():   # guard: a queue file of an older driver
+    def body(d):
+        queued(d, "A", "B"); q = queue_of(d); a = state(q, "A")
+        a.update(state="failed", commits=["0" * 40], note="claim not proven", attempts=1); json.dump(q, open(os.path.join(d, ".wrightcrew", "run", "queue.json"), "w"))
+        q = next_run(d); assert state(q, "B")["state"] == "landed", f"B is {state(q, 'B')['state']}"
+    in_repo(body)
+
+HOLD_CASES = [
+    ("hold: a failed card with a commit without its [ID]", lambda: hold_case("untagged", "without [A], perhaps your own")),
+    ("hold: the same with no guarded paths set", lambda: hold_case("untagged", "without [A]", guarded_paths=[])),
+    ("hold: a failed card with its [ID] commit", lambda: hold_case("good_exit1", "its commit")),
+    ("hold: a crash of the driver after a commit", t_hold_crash),
+    ("hold: a decide error after a commit", t_hold_decide_error),
+    ("hold: a retry without a new commit still holds", t_hold_retry_without_commit),
+    ("hold: a review without a report runs once more, then holds", lambda: review_case("r_none", 2, "not readable")),
+    ("hold: a review that ends with an error runs once more, then holds", lambda: review_case("r_exit3", 2, "not readable")),
+    ("hold: findings hold at once", lambda: review_case("r_findings", 1, "review findings: ")),
+    ("hold: a bad first line once, then CLEAN -> reviewed, the next card runs", t_bad_line_once),
+    ("hold: a review whose id exists gets a new id", t_hold_review_id_exists),
+    ("hold: add --front does not pass the waiting review", t_hold_front_before_review),
+    ("fix: it runs under the hold, settles the card, the next one starts", t_fix_runs_and_settles),
+    ("fix: proven, but the held card's test is still red", lambda: t_fix_stays("lie", "its own test: fail")),
+    ("fix: proven, but it changed the held card's test", lambda: t_fix_stays("bend", "files of its test changed: tests/t.py")),
+    ("fix: `landed` typed by hand settles nothing", t_fix_landed_by_hand),
+    ("fix: it must name every held card", t_fix_names_every_held_card),
+    ("fix: after findings, only a reviewed fix settles", t_fix_after_findings),
+    ("fix: one proof settles once", t_fix_counts_once),
+    ("fix: --fixes with an unknown card is refused", t_fixes_refused),
+    ("review of a retry starts at the first try's start", t_retry_review_range),
+    ("review covers a commit without [ID] after the last one", t_review_covers_untagged_tail),
+    ("review of an earlier try decides nothing", t_old_review_decides_nothing),
+    ("review of a fix covers the held card's commits and names it", t_fix_review_reads_the_held_work),
+    ("review of a fix starts at the earliest of its cards", t_fix_review_starts_at_the_earliest),
+    ("status: no new try after a crash when the card's own test passes", t_no_retry_after_a_crash),
+    ("status: no new try after one was refused for a passing test", t_no_retry_after_a_refused_one),
+    ("test leaves a file after a failed lane: the next lane is not blamed", lambda: t_left_by_the_test("untagged")),
+    ("test leaves a file after a normal lane: the next lane is not blamed", lambda: t_left_by_the_test("land")),
+    ("test left a file: a lane that changes it is blamed", lambda: t_left_then_touched_by_a_lane("edit_left")),
+    ("test left a file: a lane that deletes it is blamed", lambda: t_left_then_touched_by_a_lane("drop_left")),
+    ("own test: a pass on a dirty tree does not count", t_own_test_not_on_a_dirty_tree),
+    ("own test: its pass is named once", t_own_test_named_once),
+    ("dirty: a file left by the test of a card just fixed is named, with the card", t_leaver_after_a_fix),
+    ("dirty: the same after recover", t_leaver_after_recover),
+    ("guard: dirty: another file keeps its own advice", t_leaver_and_other_work),
+    ("dirty: a tracked file that the test changed gets advice that helps", t_leaver_of_a_tracked_file),
+    ("dirty: only what the test itself left is put on its card", t_leaver_names),
+    ("status: no new try when the passing test left a file", t_no_retry_after_a_leftover),
+    ("status: after a stop the test comes before a new try", t_retry_after_a_stop),
+    ("settle: refused while the card's review waits or runs", t_settle_waits_for_the_review),
+    ("hold: git gives an error -> it holds", lambda: t_holds_when_git_cannot_be_read("fails")),
+    ("hold: git cannot be started -> it holds", lambda: t_holds_when_git_cannot_be_read("raises")),
+    ("settle: the only way by hand; status, add and set-state name it", t_settle_by_hand),
+    ("settle: refused inside a lane, like reset-streak and set-state reviewed", t_lane_cannot_settle),
+    ("run: reviews on without the template is refused", lambda: t_refuses_without_review(no_template, "review_prompt.md")),
+    ("run: reviews on without roles.review is refused", lambda: t_refuses_without_review(no_review_role, "no 'review'")),
+    ("run: a template deleted during the run is still used", lambda: free_case("eats_template", reviews=True, a_state="reviewed")),
+    ("guard: a failed card without a commit does not hold", lambda: free_case("nothing")),
+    ("guard: CARD-CONFLICT with nothing changed does not hold", lambda: free_case("conflict", a_state="stopped")),
+    ("guard: a card of an older queue file does not hold", t_old_queue_does_not_hold)]
+
 def t_nothing_left():   # runs last: no temp folder of this run stays behind, and each case removed its own
     own = os.listdir(BASE)
     clean()
@@ -1117,6 +1719,9 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("V-06 recover does not delete a driver.pid that changed", t_recover_owner_check),
              ("D-1 queue.lock stale breaker keeps a live lock", t_queue_lock_stale_breaker),
              ("C3-01 queue.lock put-back failure keeps the live holder", t_queue_lock_link_error),
+             win_only("queue.lock goes although a waiting process has it open", t_lock_left_by_a_reader),
+             ("queue.lock that cannot be removed is named in driver.log", t_lock_cannot_go),
+             ("queue.lock: three processes write the queue at once", t_lock_three_writers),
              ("V-10 set-state --maker; maker == checker refused", t_set_state_maker),
              ("W2-03 a live real driver blocks run and recover; status RUNNING", t_live_driver_blocks),
              ("I1 CARD-CONFLICT after src/ commits -> failed", t_conflict_with_product_changes),
@@ -1139,9 +1744,11 @@ for n, f in [("checker guard / duplicate / bad id", t_guard), ("land -> review -
              ("I10 tests never name the bare interpreter 'python'", t_no_bare_python_in_tests),
              ("I10 release_check passes on a consistent copy, fails on a changed README number", t_release_check),
              ("I8 docs sweep: claims scoped, minors closed, launch path quoted", t_docs_sweep),
-             *TEST_CASES, *RUN_CASES, *STOP_CASES,
+             *TEST_CASES, *RUN_CASES, *STOP_CASES, *HOLD_CASES,
+             ("a zombie counts as dead, and its group is still ended (faked /proc)", t_zombie_faked),
+             ("a real zombie counts as dead (POSIX)", t_zombie_real),
              ("0 temp folders left after the run", t_nothing_left)]:
     case(n, f)
 for r, n in results: print(f"{r:<4} {n}")
-print(f"{sum(r == 'ok' for r, _ in results)} ok / {sum(r == 'FAIL' for r, _ in results)} FAIL")
-sys.exit(0 if all(r == "ok" for r, _ in results) else 1)
+print(f"{sum(r == 'ok' for r, _ in results)} ok / {sum(r == 'FAIL' for r, _ in results)} FAIL / {sum(r == 'SKIP' for r, _ in results)} SKIP")
+sys.exit(1 if any(r == "FAIL" for r, _ in results) else 0)
