@@ -22,7 +22,7 @@ All state lives in **one file**, `.wrightcrew/run/queue.json`, and it is changed
 (`add`, `set-state`, `status`). Nobody renames files to signal state. (L-16: renaming a running item would have crashed the driver.)
 
 ## 0. Use the full set
-One card needs only the config and `templates/review_prompt.md` (README). For the whole way of working, copy `wrightcrew/`, `templates/`, `tools/`, `scripts/`, `tests/` and the whole `docs/` folder into your project. Copy `templates/AGENTS.md` to `AGENTS.md` in your project root and fill in its `<<like this>>` parts (the kit's own root `AGENTS.md` carries Wrightcrew's release rules; leave it behind). Start `docs/STATE.md` and `docs/goals.md` from the templates, and create an empty `docs/adr/` folder.
+One card needs only the config and `templates/review_prompt.md` (`docs/start.md`). For the whole way of working, copy `wrightcrew/`, `templates/`, `tools/`, `scripts/`, `tests/` and the whole `docs/` folder into your project. Copy `templates/AGENTS.md` to `AGENTS.md` in your project root and fill in its `<<like this>>` parts (the kit's own root `AGENTS.md` carries Wrightcrew's release rules; leave it behind). Start `docs/STATE.md` and `docs/goals.md` from the templates, and create an empty `docs/adr/` folder.
 Before you trust a change to the driver, run `python tests/smoke_test.py` (15 to 20 minutes on a Windows PC) and `python tests/test_run_lane.py`.
 
 ## 1. Make (planner)
